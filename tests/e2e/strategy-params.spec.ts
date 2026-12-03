@@ -25,9 +25,7 @@ test.describe('Strategy parameters', () => {
     expect(body.parameters.holdings).toBe('SPY:0.5,IEF:0.4')
   })
 
-  test('sends typed values for numbers, lists, tickers, choices and switches', async ({
-    page
-  }) => {
+  test('sends typed values for numbers, lists, tickers, choices and switches', async ({ page }) => {
     await page.goto('/portfolios/new?strategy=adm')
     await expect(page.locator('#pc-param-lookback')).toHaveValue('12')
     await page
@@ -114,5 +112,50 @@ test.describe('Strategy parameters', () => {
     await signal.selectOption('EMA')
     await signal.selectOption('')
     await expect(page.getByRole('button', { name: 'Create portfolio' })).toBeEnabled()
+  })
+
+  test('says so when ticker search fails', async ({ page }) => {
+    // The mocks answer search through a service worker, which page.route can't
+    // see, so fail the request in the page instead.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url.includes('/security?')) return Promise.resolve(new Response('', { status: 404 }))
+        return realFetch(input, init)
+      }
+    })
+    await page.goto('/portfolios/new?strategy=adm')
+    await page.locator('#pc-param-risk-on').fill('tl')
+    await expect(page.getByRole('alert').filter({ hasText: 'Ticker search failed' })).toBeVisible()
+
+    await page.locator('#pc-param-risk-on').fill('')
+    await expect(page.getByText('Ticker search failed')).toHaveCount(0)
+  })
+
+  test('only the latest ticker search shows', async ({ page }) => {
+    // Searches for "V" fail slowly; later searches answer normally. A late
+    // failure for "V" must not show over the results for "VT".
+    await page.addInitScript(() => {
+      const realFetch = window.fetch
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url.includes('/security?') && new URL(url).searchParams.get('q') === 'V') {
+          return new Promise((resolve) =>
+            setTimeout(() => resolve(new Response('', { status: 404 })), 800)
+          )
+        }
+        return realFetch(input, init)
+      }
+    })
+    await page.goto('/portfolios/new?strategy=adm')
+    const input = page.locator('#pc-param-risk-on')
+    await input.pressSequentially('V')
+    await page.waitForTimeout(300) // let the "V" search go out
+    await input.pressSequentially('T')
+    await expect(page.getByRole('option', { name: /VTI/ })).toBeVisible()
+    await page.waitForTimeout(900) // the "V" failure arrives
+    await expect(page.getByText('Ticker search failed')).toHaveCount(0)
+    await expect(page.getByRole('option', { name: /VTI/ })).toBeVisible()
   })
 })

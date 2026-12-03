@@ -22,10 +22,20 @@ const results = ref<SecurityResult[]>([])
 const open = ref(false)
 const activeIdx = ref(-1)
 const loading = ref(false)
+const searchFailed = ref(false)
 const root = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+// Numbers each search. A response is applied only if it belongs to the latest
+// one, so slow answers to earlier text (results or failures) are dropped.
+let searchSeq = 0
+
+function cancelSearch() {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  searchSeq++
+  loading.value = false
+}
 
 function selected(): SecurityResult[] {
   if (!props.modelValue) return []
@@ -38,21 +48,35 @@ function isSelected(s: SecurityResult) {
 
 function onInput() {
   activeIdx.value = -1
-  if (debounceTimer) clearTimeout(debounceTimer)
+  cancelSearch()
   const q = query.value.trim()
+  searchFailed.value = false
   if (!q) {
     results.value = []
     open.value = false
     return
   }
+  const seq = searchSeq
   debounceTimer = setTimeout(async () => {
     loading.value = true
+    let found: SecurityResult[]
     try {
-      results.value = await searchSecurities(q)
-      open.value = results.value.length > 0
-    } finally {
+      found = await searchSecurities(q)
+    } catch (err) {
+      if (seq !== searchSeq) return
+      // Show the failure instead of an empty dropdown that looks like "no matches".
+      console.error('Ticker search failed', err)
+      results.value = []
+      open.value = false
+      searchFailed.value = true
       loading.value = false
+      return
     }
+    if (seq !== searchSeq) return
+    results.value = found
+    open.value = found.length > 0
+    searchFailed.value = false
+    loading.value = false
   }, 180)
 }
 
@@ -63,6 +87,7 @@ function pick(s: SecurityResult) {
     emit('update:modelValue', next)
   } else {
     emit('update:modelValue', s)
+    cancelSearch()
     query.value = ''
     open.value = false
   }
@@ -97,6 +122,7 @@ function onKeydown(e: KeyboardEvent) {
 function onClickOutside(e: MouseEvent) {
   if (root.value && !root.value.contains(e.target as Node)) {
     open.value = false
+    searchFailed.value = false
   }
 }
 
@@ -169,6 +195,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
       />
     </div>
 
+    <div v-if="searchFailed" class="tp-dropdown tp-error" role="alert">
+      Ticker search failed. Try again in a moment.
+    </div>
     <div v-if="open" class="tp-dropdown" role="listbox">
       <div
         v-for="(s, i) in results"
@@ -317,6 +346,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
   overflow: hidden;
   max-height: 280px;
   overflow-y: auto;
+}
+
+.tp-error {
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--loss);
 }
 
 .tp-option {
