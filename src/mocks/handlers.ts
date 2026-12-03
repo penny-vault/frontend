@@ -22,8 +22,28 @@ import {
   securityFixtures,
   alertsMap
 } from './fixtures'
+import {
+  filteredDrawdowns,
+  filteredPerformance,
+  holdingsImpact,
+  securitiesResponse,
+  UnknownSecuritiesError
+} from './securityContribution'
 
 const base = import.meta.env.VITE_API_BASE_URL ?? '/v3'
+
+function parseSecurities(url: URL): string[] {
+  const raw = url.searchParams.get('securities')
+  if (!raw) return []
+  return [...new Set(raw.split(',').filter(Boolean))]
+}
+
+function unknownSecuritiesProblem(err: UnknownSecuritiesError) {
+  return HttpResponse.json(
+    { title: 'Unprocessable Entity', status: 422, detail: err.message },
+    { status: 422, headers: { 'content-type': 'application/problem+json' } }
+  )
+}
 
 const portfolioMap: Record<string, Portfolio> = {
   [portfolioFixture.slug]: portfolioFixture,
@@ -201,7 +221,7 @@ export const handlers = [
     return HttpResponse.json(summary)
   }),
 
-  http.get(`${base}/portfolios/:slug/drawdowns`, ({ params }) => {
+  http.get(`${base}/portfolios/:slug/drawdowns`, ({ params, request }) => {
     const slug = typeof params.slug === 'string' ? params.slug : String(params.slug)
     const drawdowns = drawdownsMap[slug]
     if (!drawdowns) {
@@ -210,7 +230,33 @@ export const handlers = [
         { status: 404, headers: { 'content-type': 'application/problem+json' } }
       )
     }
-    return HttpResponse.json(drawdowns)
+    // Detected from the same series /performance serves (filtered or not),
+    // so the list matches the drawdown charts.
+    try {
+      return HttpResponse.json(
+        filteredDrawdowns(
+          performanceFixture,
+          parseSecurities(new URL(request.url)),
+          new URL(request.url).searchParams.get('measure') === 'contribution'
+            ? 'contribution'
+            : 'return'
+        )
+      )
+    } catch (err) {
+      if (err instanceof UnknownSecuritiesError) return unknownSecuritiesProblem(err)
+      throw err
+    }
+  }),
+
+  http.get(`${base}/portfolios/:slug/securities`, ({ params }) => {
+    const slug = typeof params.slug === 'string' ? params.slug : String(params.slug)
+    if (!(slug in portfolioMap)) {
+      return HttpResponse.json(
+        { title: 'Not Found', status: 404 },
+        { status: 404, headers: { 'content-type': 'application/problem+json' } }
+      )
+    }
+    return HttpResponse.json(securitiesResponse(performanceFixture, slug))
   }),
 
   http.get(`${base}/portfolios/:slug/statistics`, ({ params }) => {
@@ -260,15 +306,25 @@ export const handlers = [
     const url = new URL(request.url)
     const from = url.searchParams.get('from')
     const to = url.searchParams.get('to')
-    if (!from && !to) return HttpResponse.json(performanceFixture)
+    const securities = parseSecurities(url)
+    let source = performanceFixture
+    if (securities.length) {
+      try {
+        source = filteredPerformance(performanceFixture, securities)
+      } catch (err) {
+        if (err instanceof UnknownSecuritiesError) return unknownSecuritiesProblem(err)
+        throw err
+      }
+    }
+    if (!from && !to) return HttpResponse.json(source)
 
     const fromT = from ? new Date(from).getTime() : -Infinity
     const toT = to ? new Date(to).getTime() : Infinity
-    const filtered = performanceFixture.points.filter((p) => {
+    const filtered = source.points.filter((p) => {
       const t = new Date(p.date).getTime()
       return t >= fromT && t <= toT
     })
-    return HttpResponse.json({ ...performanceFixture, portfolioSlug: slug, points: filtered })
+    return HttpResponse.json({ ...source, portfolioSlug: slug, points: filtered })
   }),
 
   http.get(`${base}/portfolios/:slug/holdings`, ({ params }) => {
@@ -307,16 +363,20 @@ export const handlers = [
     return HttpResponse.json(prediction)
   }),
 
-  http.get(`${base}/portfolios/:slug/holdings-impact`, ({ params }) => {
+  http.get(`${base}/portfolios/:slug/holdings-impact`, ({ params, request }) => {
     const slug = typeof params.slug === 'string' ? params.slug : String(params.slug)
-    const impact = holdingsImpactMap[slug]
-    if (!impact) {
+    if (!holdingsImpactMap[slug]) {
       return HttpResponse.json(
         { title: 'Not Found', status: 404 },
         { status: 404, headers: { 'content-type': 'application/problem+json' } }
       )
     }
-    return HttpResponse.json(impact)
+    // Computed from the same per-security profit as the filtered
+    // /performance and /drawdowns, so every view of a security agrees.
+    const rawTop = new URL(request.url).searchParams.get('top')
+    const n = rawTop ? parseInt(rawTop, 10) : 10
+    const top = rawTop === 'all' ? 'all' : Number.isFinite(n) && n >= 1 ? Math.min(n, 50) : 10
+    return HttpResponse.json(holdingsImpact(performanceFixture, slug, top))
   }),
 
   http.get(`${base}/portfolios/:slug/alerts`, ({ params }) => {

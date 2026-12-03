@@ -10,7 +10,14 @@ const palette = useChartPalette()
 const props = defineProps<{
   drawdowns: DrawdownPoint[]
   benchmarkLabel: string
+  /** Returns page is filtered to a subset of securities. */
+  filtered?: boolean
 }>()
+
+// When the Returns page is filtered to some securities, the "portfolio"
+// series is their contribution, so labels and copy name them instead.
+const seriesName = computed(() => (props.filtered ? 'Selected' : 'Portfolio'))
+const seriesNoun = computed(() => (props.filtered ? 'the selected securities' : 'the portfolio'))
 
 function parseColor(input: string): { r: number; g: number; b: number } {
   const s = input.trim()
@@ -72,7 +79,7 @@ const chartOption = computed<EChartsOption>(() => {
         const v = first.value[1] as number
         const sign = v >= 0 ? '+' : ''
         const verdict = v >= 0 ? 'shallower than' : 'deeper than'
-        return `${label}<br/>${sign}${v.toFixed(2)}% — portfolio ${verdict} ${props.benchmarkLabel}`
+        return `${label}<br/>${sign}${v.toFixed(2)}% — ${seriesNoun.value.replace(/^the /, '')} ${verdict} ${props.benchmarkLabel}`
       }
     },
     grid: { left: 56, right: 16, top: 24, bottom: 36 },
@@ -88,7 +95,7 @@ const chartOption = computed<EChartsOption>(() => {
     },
     series: [
       {
-        name: `Portfolio outperforming ${props.benchmarkLabel}`,
+        name: `${seriesName.value} outperforming ${props.benchmarkLabel}`,
         type: 'line',
         showSymbol: false,
         smooth: false,
@@ -102,7 +109,7 @@ const chartOption = computed<EChartsOption>(() => {
         }
       },
       {
-        name: `Portfolio underperforming ${props.benchmarkLabel}`,
+        name: `${seriesName.value} underperforming ${props.benchmarkLabel}`,
         type: 'line',
         showSymbol: false,
         smooth: false,

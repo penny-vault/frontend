@@ -14,6 +14,11 @@ export interface UseRecalculatingQueryOptions<T> {
   queryFn: () => Promise<MaybeRecalculating<T>>
   enabled?: ComputedRef<boolean>
   staleTime?: number
+  /**
+   * While a new key loads, keep showing the previous key's data when this
+   * returns true for the previous key (e.g. same portfolio, different filter).
+   */
+  keepPreviousIf?: ((previousKey: readonly unknown[]) => boolean) | undefined
 }
 
 export interface UseRecalculatingQueryReturn<T> {
@@ -39,7 +44,11 @@ export function useRecalculatingQuery<T>(
     queryKey: opts.queryKey,
     queryFn: opts.queryFn,
     enabled: opts.enabled,
-    staleTime: opts.staleTime ?? 0
+    staleTime: opts.staleTime ?? 0,
+    placeholderData: (previousData, previousQuery) =>
+      opts.keepPreviousIf && previousQuery && opts.keepPreviousIf(previousQuery.queryKey)
+        ? previousData
+        : undefined
   })
 
   const recalcInfo = computed<RecalculatingResponse | null>(() => {

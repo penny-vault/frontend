@@ -7,8 +7,18 @@ export type PortfolioSummary = components['schemas']['PortfolioSummary']
 export type Drawdown = components['schemas']['Drawdown']
 export type PortfolioStatistic = components['schemas']['PortfolioStatistic']
 export type TrailingReturnRow = components['schemas']['TrailingReturnRow']
-export type PortfolioPerformance = components['schemas']['PortfolioPerformance']
-export type PerformancePoint = components['schemas']['PerformancePoint']
+// selectedValue and selectedMarketValue are hand-added until pv-api publishes
+// them (see the securities filter on /performance); drop the extension after
+// `npm run types:generate`.
+export type PerformancePoint = components['schemas']['PerformancePoint'] & {
+  /** Starting portfolio value plus the selected securities' cumulative profit. */
+  selectedValue?: number | null
+  /** Market value of the selected securities at the close. */
+  selectedMarketValue?: number | null
+}
+export type PortfolioPerformance = Omit<components['schemas']['PortfolioPerformance'], 'points'> & {
+  points: PerformancePoint[]
+}
 export type Holding = components['schemas']['Holding']
 export type HoldingsResponse = components['schemas']['HoldingsResponse']
 export type HistoricalHolding = components['schemas']['HistoricalHolding']
@@ -99,8 +109,26 @@ export function getPortfolioSummary(slug: string): Promise<MaybeRecalculating<Po
   return getOrRecalculating<PortfolioSummary>(`/portfolios/${slug}/summary`)
 }
 
-export function getPortfolioDrawdowns(slug: string): Promise<MaybeRecalculating<Drawdown[]>> {
-  return getOrRecalculating<Drawdown[]>(`/portfolios/${slug}/drawdowns`)
+export interface GetDrawdownsParams {
+  /** Security ids from getPortfolioSecurities; empty or omitted means unfiltered. */
+  securities?: string[]
+  /**
+   * With securities: 'return' (default) finds drawdowns of the selection held
+   * on its own; 'contribution' finds drops in its share of the portfolio.
+   */
+  measure?: 'return' | 'contribution'
+}
+
+export function getPortfolioDrawdowns(
+  slug: string,
+  params: GetDrawdownsParams = {}
+): Promise<MaybeRecalculating<Drawdown[]>> {
+  const queryParams: Record<string, string> = {}
+  if (params.securities?.length) {
+    queryParams.securities = params.securities.join(',')
+    if (params.measure) queryParams.measure = params.measure
+  }
+  return getOrRecalculating<Drawdown[]>(`/portfolios/${slug}/drawdowns`, { params: queryParams })
 }
 
 export function getPortfolioStatistics(
@@ -131,13 +159,50 @@ export interface GetPerformanceParams {
   from?: string
   to?: string
   resolution?: 'daily' | 'weekly' | 'monthly'
+  /**
+   * Security ids from getPortfolioSecurities. When set, each point also has
+   * selectedValue and selectedMarketValue for these securities. Empty or
+   * omitted means unfiltered.
+   */
+  securities?: string[]
 }
 
 export function getPortfolioPerformance(
   slug: string,
   params: GetPerformanceParams = {}
 ): Promise<MaybeRecalculating<PortfolioPerformance>> {
-  return getOrRecalculating<PortfolioPerformance>(`/portfolios/${slug}/performance`, { params })
+  const { securities, ...rest } = params
+  const queryParams: Record<string, string> = {}
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined) queryParams[k] = v
+  if (securities?.length) queryParams.securities = securities.join(',')
+  return getOrRecalculating<PortfolioPerformance>(`/portfolios/${slug}/performance`, {
+    params: queryParams
+  })
+}
+
+// Hand-written until pv-api publishes GET /portfolios/{slug}/securities in
+// openapi.yaml; switch to components['schemas'] after `npm run types:generate`.
+export interface PortfolioSecurity {
+  /** Composite FIGI, or "$CASH" for the cash bucket. */
+  id: string
+  ticker: string
+  figi?: string | null
+  holdingDays: number
+  avgWeightHeld: number
+  firstHeld: string
+  lastHeld: string
+}
+
+export interface PortfolioSecuritiesResponse {
+  portfolioSlug: string
+  asOf: string
+  securities: PortfolioSecurity[]
+}
+
+export function getPortfolioSecurities(
+  slug: string
+): Promise<MaybeRecalculating<PortfolioSecuritiesResponse>> {
+  return getOrRecalculating<PortfolioSecuritiesResponse>(`/portfolios/${slug}/securities`)
 }
 
 export function getPortfolioHoldings(slug: string): Promise<MaybeRecalculating<HoldingsResponse>> {
@@ -177,14 +242,27 @@ export function getPortfolioTransactions(
   })
 }
 
-export type HoldingsImpactResponse = components['schemas']['HoldingsImpactResponse']
-export type HoldingsImpactPeriod = components['schemas']['HoldingsImpactPeriod']
-export type HoldingsImpactItem = components['schemas']['HoldingsImpactItem']
+// holdingReturn is hand-added until pv-api publishes it; drop the extensions
+// after `npm run types:generate`.
+export type HoldingsImpactItem = components['schemas']['HoldingsImpactItem'] & {
+  /** The security's own time-weighted return over the days it was held in the period. */
+  holdingReturn?: number | null
+}
+export type HoldingsImpactPeriod = Omit<components['schemas']['HoldingsImpactPeriod'], 'items'> & {
+  items: HoldingsImpactItem[]
+}
+export type HoldingsImpactResponse = Omit<
+  components['schemas']['HoldingsImpactResponse'],
+  'periods'
+> & {
+  periods: HoldingsImpactPeriod[]
+}
 export type HoldingsImpactRest = components['schemas']['HoldingsImpactRest']
 export type HoldingsImpactPeriodKey = HoldingsImpactPeriod['period']
 
 export interface GetHoldingsImpactParams {
-  top?: number
+  /** Named items per period; 'all' returns every holding with an empty rest. */
+  top?: number | 'all'
 }
 
 export function getPortfolioHoldingsImpact(

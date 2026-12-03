@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
 import Skeleton from 'primevue/skeleton'
 import KpiCard from '@/components/ui/KpiCard.vue'
@@ -13,6 +13,9 @@ import RollingReturnsChart from '@/components/charts/RollingReturnsChart.vue'
 import AnnualReturnsList from '@/components/portfolio/AnnualReturnsList.vue'
 import DrawdownDetailDialog from '@/components/portfolio/DrawdownDetailDialog.vue'
 import AnnualReturnDetailDialog from '@/components/portfolio/AnnualReturnDetailDialog.vue'
+import SecurityFilter from '@/components/portfolio/SecurityFilter.vue'
+import ContributionBySecurity from '@/components/portfolio/ContributionBySecurity.vue'
+import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import type { DrawdownRange } from '@/util/chart'
 import { formatSignedPercent, formatPercent, formatDate } from '@/util/format'
 import { useMounted } from '@/util/motion'
@@ -21,34 +24,138 @@ import { usePortfolioMeasurements } from '@/composables/usePortfolioMeasurements
 import { usePortfolioReturns } from '@/composables/usePortfolioReturns'
 import { usePortfolioSummary } from '@/composables/usePortfolioSummary'
 import { usePortfolioDrawdowns } from '@/composables/usePortfolioDrawdowns'
-import type { AnnualReturn } from '@/util/returns'
+import { usePortfolioSecurities } from '@/composables/usePortfolioSecurities'
+import { usePortfolioHoldingsImpact } from '@/composables/usePortfolioHoldingsImpact'
+import type { GetPerformanceParams } from '@/api/endpoints/portfolios'
+import { withSelectedIndex, type AnnualReturn, type SelectionMeasure } from '@/util/returns'
+import { securityLabel } from '@/util/securities'
 
 const route = useRoute()
+const router = useRouter()
 const portfolioId = computed(() => {
   const id = route.params.id
   return typeof id === 'string' ? id : null
 })
 
-const measurementsParams = ref({})
+const { data: securitiesData } = usePortfolioSecurities(portfolioId)
+const { data: impactData } = usePortfolioHoldingsImpact(portfolioId, { top: 'all' })
+const securityList = computed(() => securitiesData.value?.securities ?? [])
+
+// The security filter lives in the URL (?securities=id,id) so it survives a
+// refresh and can be shared. Empty means every security.
+const selectedSecurities = computed<string[]>(() => {
+  const raw = route.query.securities
+  const str = Array.isArray(raw) ? raw.join(',') : (raw ?? '')
+  const ids = [...new Set(str.split(',').filter(Boolean))]
+  const list = securityList.value
+  if (list.length === 0) return ids
+  // Keep the server's order and drop ids this portfolio never held.
+  const wanted = new Set(ids)
+  const known = list.filter((s) => wanted.has(s.id)).map((s) => s.id)
+  return known.length === list.length ? [] : known
+})
+const isFiltered = computed(() => selectedSecurities.value.length > 0)
+
+function setSecurities(ids: string[]): void {
+  const query = { ...route.query }
+  if (ids.length) query.securities = ids.join(',')
+  else delete query.securities
+  router.replace({ query })
+}
+
+function toggleSecurity(id: string): void {
+  const cur = selectedSecurities.value
+  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+  const order = new Map(securityList.value.map((s, i) => [s.id, i]))
+  next.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+  setSecurities(next.length === securityList.value.length ? [] : next)
+}
+
+// Normalize the URL once the list is known (unknown ids, or every id).
+watch(
+  [selectedSecurities, securityList],
+  ([ids, list]) => {
+    if (list.length === 0) return
+    const current = typeof route.query.securities === 'string' ? route.query.securities : ''
+    if (current !== ids.join(',')) setSecurities(ids)
+  },
+  { immediate: true }
+)
+
+const selectedLabels = computed(() => {
+  const byId = new Map(securityList.value.map((s) => [s.id, s]))
+  return selectedSecurities.value
+    .map((id) => byId.get(id))
+    .filter((s) => !!s)
+    .map((s) => securityLabel(s))
+})
+
+const seriesLabel = computed(() => (isFiltered.value ? 'Selected' : 'Portfolio'))
+
+// Return (default): the selection's own return, as if held on its own.
+// Contribution: its share of the portfolio's return. Kept in the URL
+// (?view=contribution) alongside the filter.
+const measure = computed<SelectionMeasure>(() =>
+  route.query.view === 'contribution' ? 'contribution' : 'return'
+)
+const measureOptions = [
+  { key: 'return', label: 'Return' },
+  { key: 'contribution', label: 'Contribution' }
+] as const
+function setMeasure(m: string): void {
+  const query = { ...route.query }
+  if (m === 'contribution') query.view = 'contribution'
+  else delete query.view
+  router.replace({ query })
+}
+
+const filterNote = computed(() => {
+  const labels = selectedLabels.value
+  const list =
+    labels.length <= 1
+      ? (labels[0] ?? '')
+      : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+  if (measure.value === 'contribution') {
+    return `Showing how much ${list} contributed to the portfolio's return.`
+  }
+  return labels.length > 1 ? `Showing the combined return of ${list}.` : `Showing the return of ${list}.`
+})
+
+const measurementsParams = computed<GetPerformanceParams>(() =>
+  isFiltered.value ? { securities: selectedSecurities.value } : {}
+)
 const { data: portfolio } = usePortfolio(portfolioId)
 const { data: summary } = usePortfolioSummary(portfolioId)
 const {
   data: measurements,
   isLoading,
+  isFetching,
   error
-} = usePortfolioMeasurements(portfolioId, measurementsParams)
-const derived = usePortfolioReturns(measurements)
-const { data: drawdownsData } = usePortfolioDrawdowns(portfolioId)
+} = usePortfolioMeasurements(portfolioId, measurementsParams, { keepPreviousOnParamChange: true })
+const derived = usePortfolioReturns(measurements, measure)
+// The same points the page's figures come from, for the detail dialogs.
+const viewPoints = computed(() => {
+  const pts = measurements.value?.points ?? []
+  return isFiltered.value && measure.value === 'return' ? withSelectedIndex(pts) : pts
+})
+const { data: drawdownsData, isFetching: drawdownsFetching } = usePortfolioDrawdowns(
+  portfolioId,
+  selectedSecurities,
+  measure
+)
 const mounted = useMounted(60)
+
+const historyStart = computed(() => measurements.value?.points[0]?.date ?? '')
+const historyEnd = computed(() => securitiesData.value?.asOf ?? '')
 
 // Replace the current-year row's portfolio return with the server's
 // authoritative YTD value so this page agrees with the overview's YTD KPI.
 // The benchmark and anything older come from the daily-series-derived
-// calculation.
+// calculation. Skipped while filtered: the summary YTD is whole-portfolio.
 const annualReconciled = computed<AnnualReturn[]>(() => {
   const annual = derived.value?.annual ?? []
   const s = summary.value
-  if (!s || annual.length === 0) return annual
+  if (!s || annual.length === 0 || isFiltered.value) return annual
   const currentYear = new Date().getUTCFullYear()
   return annual.map((a) => {
     if (a.year !== currentYear) return a
@@ -92,6 +199,28 @@ function fmtMonth(year: number, month: number): string {
 
 <template>
   <main class="pr-main">
+    <div v-if="securityList.length > 0 && historyEnd" class="pr-toolbar">
+      <SecurityFilter
+        :securities="securityList"
+        :model-value="selectedSecurities"
+        :history-start="historyStart || securityList[0]!.firstHeld"
+        :history-end="historyEnd"
+        :busy="isFetching || drawdownsFetching"
+        @update:model-value="setSecurities"
+      />
+      <SegmentedControl
+        :options="measureOptions"
+        :model-value="measure"
+        @update:model-value="setMeasure"
+      />
+      <p v-if="isFiltered" class="pr-filter-note">
+        {{ filterNote }}
+        <button type="button" class="pr-filter-clear" @click="setSecurities([])">
+          Show all securities
+        </button>
+      </p>
+    </div>
+
     <div v-if="isLoading" class="pr-loading">
       <Skeleton width="100%" height="92px" />
       <Skeleton width="100%" height="480px" />
@@ -189,7 +318,16 @@ function fmtMonth(year: number, month: number): string {
               <div>
                 <h2>Rolling returns</h2>
                 <p class="panel-sub">
-                  Annualized portfolio return across 1-, 3-, and 5-year trailing windows
+                  <template v-if="isFiltered && measure === 'contribution'">
+                    Contribution of the selected securities over trailing 1-, 3-, and 5-year windows
+                  </template>
+                  <template v-else-if="isFiltered">
+                    Annualized return of the selected securities across 1-, 3-, and 5-year trailing
+                    windows
+                  </template>
+                  <template v-else>
+                    Annualized portfolio return across 1-, 3-, and 5-year trailing windows
+                  </template>
                 </p>
               </div>
             </template>
@@ -206,7 +344,7 @@ function fmtMonth(year: number, month: number): string {
               <div>
                 <h2>Drawdown comparison</h2>
                 <p class="panel-sub">
-                  Portfolio drawdown minus {{ portfolio?.benchmark ?? 'benchmark' }} drawdown ·
+                  {{ seriesLabel }} drawdown minus {{ portfolio?.benchmark ?? 'benchmark' }} drawdown ·
                   above zero = held up better
                 </p>
               </div>
@@ -223,16 +361,33 @@ function fmtMonth(year: number, month: number): string {
             <DrawdownCompareChart
               :drawdowns="derived.drawdowns"
               :benchmark-label="portfolio?.benchmark ?? 'Benchmark'"
+              :filtered="isFiltered"
             />
           </Panel>
         </div>
         <div class="pr-right">
-          <Panel title="Annual returns" subtitle="Portfolio vs. benchmark · click for details">
+          <Panel
+            title="Annual returns"
+            :subtitle="`${seriesLabel} vs. benchmark · click for details`"
+          >
             <AnnualReturnsList
               :annual="annualReconciled"
               :highlighted-year="highlightedYear"
               @year-hover="(y) => (highlightedYear = y)"
               @year-select="openAnnualDetail"
+            />
+          </Panel>
+
+          <Panel
+            v-if="impactData && impactData.periods.length > 0"
+            :title="measure === 'contribution' ? 'Contribution by security' : 'Return by security'"
+            subtitle="Click a security to filter"
+          >
+            <ContributionBySecurity
+              :impact="impactData"
+              :measure="measure"
+              :selected="selectedSecurities"
+              @toggle="toggleSecurity"
             />
           </Panel>
 
@@ -283,7 +438,15 @@ function fmtMonth(year: number, month: number): string {
                 </div>
               </li>
             </ul>
-            <div v-else class="dd-empty">No drawdowns recorded.</div>
+            <div v-else class="dd-empty">
+              {{
+                !isFiltered
+                  ? 'No drawdowns recorded.'
+                  : measure === 'contribution'
+                    ? 'The selected securities never lost 5% or more of the portfolio’s value.'
+                    : 'The selected securities never fell 5% or more.'
+              }}
+            </div>
           </Panel>
         </div>
       </div>
@@ -319,16 +482,20 @@ function fmtMonth(year: number, month: number): string {
       <DrawdownDetailDialog
         v-model:visible="drawdownDetailOpen"
         :drawdown="selectedDrawdown"
-        :points="measurements?.points ?? []"
+        :points="viewPoints"
         :benchmark-label="portfolio?.benchmark ?? 'Benchmark'"
+        :filtered="isFiltered"
+        :measure="measure"
       />
 
       <AnnualReturnDetailDialog
         v-model:visible="annualDetailOpen"
         :annual="selectedAnnual"
-        :points="measurements?.points ?? []"
+        :points="viewPoints"
         :monthly="derived?.monthly ?? []"
         :benchmark-label="portfolio?.benchmark ?? 'Benchmark'"
+        :filtered="isFiltered"
+        :measure="measure"
       />
 
       <Dialog
@@ -368,6 +535,37 @@ function fmtMonth(year: number, month: number): string {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+.pr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.pr-filter-note {
+  margin: 0;
+  flex: 1;
+  min-width: 240px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.pr-filter-clear {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-left: 6px;
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+}
+.pr-filter-clear:hover {
+  text-decoration: underline;
+}
+.pr-filter-clear:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary-glow);
 }
 .pr-loading {
   display: flex;

@@ -38,31 +38,26 @@ function isCashTicker(ticker: string): boolean {
   return t === '$CASH' || t === 'CASH'
 }
 
-const displayItems = computed(() => period.value.items.filter((it) => !isCashTicker(it.ticker)))
-
-// Convert a cumulative contribution (its share of the period's cumulative
-// return) into a contribution to the *annualized* return. Scales linearly
-// by the period's annualized:cumulative ratio so sum(annualized
-// contributions) ≈ period.annualizedReturn. This is the number users
-// actually understand — "this holding added X% to my annualized return"
-// — and no single holding can exceed the annualized total.
-function annualizedContribution(rawContribution: number): number {
-  const p = period.value
-  if (p.cumulativeReturn === 0) return 0
-  return (rawContribution / p.cumulativeReturn) * p.annualizedReturn
+function displayTicker(ticker: string): string {
+  return isCashTicker(ticker) ? 'Cash' : ticker
 }
 
+// Each contribution is the holding's profit over the portfolio's value at
+// the start of the period, so the rows (cash and "others" included) add up
+// exactly to the period's cumulative return.
+const displayItems = computed(() => period.value.items)
+
 const maxAbs = computed(() => {
-  let m = 0
+  let m = Math.abs(period.value.rest.contribution)
   for (const it of displayItems.value) {
-    const a = Math.abs(annualizedContribution(it.contribution))
+    const a = Math.abs(it.contribution)
     if (a > m) m = a
   }
   return m === 0 ? 1 : m
 })
 
-function pctBar(rawContribution: number): number {
-  return (Math.abs(annualizedContribution(rawContribution)) / maxAbs.value) * 50
+function pctBar(contribution: number): number {
+  return (Math.abs(contribution) / maxAbs.value) * 50
 }
 
 // We always compute the "original" annualized from the cumulative the
@@ -121,6 +116,16 @@ function fmtDelta(pctValue: number): string {
       </div>
       <div class="hac-summary">
         <div class="hac-summary-block">
+          <span class="hac-summary-label">Period return</span>
+          <span class="hac-summary-value" :class="{ 'hac-summary-value-adj': removedCount > 0 }">
+            {{ fmtSignedPct(adjustedCumulative) }}
+          </span>
+          <span class="hac-summary-sub">
+            <template v-if="removedCount === 0">sum of contributions</template>
+            <template v-else>was {{ fmtSignedPct(period.cumulativeReturn) }}</template>
+          </span>
+        </div>
+        <div class="hac-summary-block">
           <span class="hac-summary-label">Annualized return</span>
           <span class="hac-summary-value" :class="{ 'hac-summary-value-adj': removedCount > 0 }">
             {{ fmtSignedPct(adjustedAnnualized) }}
@@ -138,7 +143,7 @@ function fmtDelta(pctValue: number): string {
     <ul class="hac-rows">
       <li class="hac-head-row">
         <div class="hac-col-head">Ticker</div>
-        <div class="hac-col-head hac-col-head-center">Contribution to annualized return</div>
+        <div class="hac-col-head hac-col-head-center">Share of period return</div>
         <div class="hac-col-head hac-col-head-right">Contribution</div>
         <div class="hac-col-head hac-col-head-right">Avg weight</div>
       </li>
@@ -149,7 +154,7 @@ function fmtDelta(pctValue: number): string {
         :class="{ 'hac-row-removed': removed.has(item.ticker) }"
         @click="toggleTicker(item.ticker)"
       >
-        <div class="hac-ticker">{{ item.ticker }}</div>
+        <div class="hac-ticker">{{ displayTicker(item.ticker) }}</div>
         <div class="hac-bar-track">
           <div class="hac-bar-mid" aria-hidden="true" />
           <div
@@ -163,7 +168,7 @@ function fmtDelta(pctValue: number): string {
           />
         </div>
         <div class="hac-contrib num">
-          {{ fmtSignedPct(annualizedContribution(item.contribution)) }}
+          {{ fmtSignedPct(item.contribution) }}
         </div>
         <div class="hac-weight num">{{ (item.avgWeight * 100).toFixed(1) }}%</div>
       </li>
@@ -184,7 +189,7 @@ function fmtDelta(pctValue: number): string {
           />
         </div>
         <div class="hac-contrib num">
-          {{ fmtSignedPct(annualizedContribution(period.rest.contribution)) }}
+          {{ fmtSignedPct(period.rest.contribution) }}
         </div>
         <div class="hac-weight num">—</div>
       </li>

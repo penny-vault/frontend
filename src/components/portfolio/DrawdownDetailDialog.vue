@@ -5,6 +5,7 @@ import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import type { DrawdownRange } from '@/util/chart'
 import type { PerformancePoint } from '@/api/endpoints/portfolios'
+import { periodReturn, selectedProfit, type SelectionMeasure } from '@/util/returns'
 import { useChartPalette } from '@/util/chart-theme'
 import { formatDate, formatCurrency, formatPercent } from '@/util/format'
 
@@ -13,7 +14,16 @@ const props = defineProps<{
   drawdown: DrawdownRange | null
   points: PerformancePoint[]
   benchmarkLabel: string
+  /** Returns page is filtered to a subset of securities. */
+  filtered?: boolean
+  /** Filtered: the selection's own return, or its contribution. */
+  measure?: SelectionMeasure
 }>()
+
+// When the Returns page is filtered to some securities, the "portfolio"
+// series is the selection, so labels and copy name them instead.
+const seriesName = computed(() => (props.filtered ? 'Selected' : 'Portfolio'))
+const seriesNoun = computed(() => (props.filtered ? 'the selected securities' : 'the portfolio'))
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -72,6 +82,21 @@ function valueAt(date: string | null | undefined): PortfolioBenchmarkValues | nu
   return { portfolio: p.portfolioValue, benchmark: p.benchmarkValue }
 }
 
+function pointAt(date: string | null | undefined): PerformancePoint | null {
+  if (!date) return null
+  return props.points.find((pt) => pt.date === date) ?? null
+}
+
+const peakPoint = computed(() => pointAt(props.drawdown?.start))
+const troughPoint = computed(() => pointAt(props.drawdown?.trough))
+/** Filtered: the selection's dollar loss from its peak to the trough. */
+const selectedLoss = computed<number | null>(() =>
+  peakPoint.value && troughPoint.value ? selectedProfit(peakPoint.value, troughPoint.value) : null
+)
+/** Return view: what the selection was worth at its peak. */
+const heldAtPeak = computed<number | null>(() => peakPoint.value?.selectedMarketValue ?? null)
+const isReturnView = computed(() => props.filtered && props.measure !== 'contribution')
+
 const peakValues = computed(() => valueAt(props.drawdown?.start))
 const troughValues = computed(() => valueAt(props.drawdown?.trough))
 const recoveryValues = computed(() => valueAt(props.drawdown?.recovery))
@@ -126,24 +151,29 @@ const chartOption = computed<EChartsOption>(() => {
       ? windowPoints.value[windowPoints.value.length - 1]?.date
       : undefined
 
-  const peakP = peakValues.value?.portfolio
+  const peak = peakPoint.value
   const peakB = peakValues.value?.benchmark
 
+  // Measured from the peak the same way the drawdown itself is, so the
+  // trough lands on the reported depth. Tooltip dollars: the portfolio's
+  // value, or the selection's profit or loss since the peak.
   const portfolioSeries: Array<[string, number, number]> = []
   const benchmarkSeries: Array<[string, number, number]> = []
   for (const pt of windowPoints.value) {
-    const pPct = pctFromBase(pt.portfolioValue, peakP)
-    if (pPct !== null) portfolioSeries.push([pt.date, pPct, pt.portfolioValue])
+    if (peak) {
+      const dollars = props.filtered ? (selectedProfit(peak, pt) ?? 0) : pt.portfolioValue
+      portfolioSeries.push([pt.date, periodReturn(peak, pt) * 100, dollars])
+    }
     const bPct = pctFromBase(pt.benchmarkValue, peakB)
     if (bPct !== null) benchmarkSeries.push([pt.date, bPct, pt.benchmarkValue])
   }
 
   const troughPct =
-    troughValues.value && peakP ? pctFromBase(troughValues.value.portfolio, peakP) : null
+    peak && troughPoint.value ? periodReturn(peak, troughPoint.value) * 100 : null
 
   const series: NonNullable<EChartsOption['series']> = [
     {
-      name: 'Portfolio',
+      name: seriesName.value,
       type: 'line',
       showSymbol: false,
       data: portfolioSeries,
@@ -338,10 +368,19 @@ const benchmarkComparison = computed<'worse' | 'better' | 'similar' | null>(() =
 
         <h3 class="ddd-section-h">Values</h3>
         <dl>
-          <div v-if="peakValues" class="m-row">
-            <dt>At peak</dt>
+          <div v-if="isReturnView && heldAtPeak != null" class="m-row">
+            <dt>Held at peak</dt>
+            <dd class="num">{{ formatCurrency(heldAtPeak) }}</dd>
+          </div>
+          <div v-else-if="peakValues" class="m-row">
+            <dt>{{ filtered ? 'Portfolio at peak' : 'At peak' }}</dt>
             <dd class="num">{{ formatCurrency(peakValues.portfolio) }}</dd>
           </div>
+          <div v-if="filtered && selectedLoss != null" class="m-row">
+            <dt>Selected loss to trough</dt>
+            <dd class="num down">{{ formatCurrency(selectedLoss) }}</dd>
+          </div>
+          <template v-if="!filtered">
           <div v-if="troughValues" class="m-row">
             <dt>At trough</dt>
             <dd class="num">{{ formatCurrency(troughValues.portfolio) }}</dd>
@@ -350,6 +389,7 @@ const benchmarkComparison = computed<'worse' | 'better' | 'similar' | null>(() =
             <dt>At recovery</dt>
             <dd class="num">{{ formatCurrency(recoveryValues.portfolio) }}</dd>
           </div>
+          </template>
         </dl>
 
         <h3 class="ddd-section-h">{{ benchmarkLabel || 'Benchmark' }}</h3>
@@ -368,21 +408,21 @@ const benchmarkComparison = computed<'worse' | 'better' | 'similar' | null>(() =
       <div class="ddd-chart-wrap">
         <VChart v-if="visible" class="ddd-chart" :option="chartOption" autoresize />
         <p class="ddd-blurb">
-          A drawdown is the peak-to-trough decline in portfolio value, measured against the highest
+          A drawdown is the peak-to-trough decline in value, measured against the highest
           value reached so far.
           <template v-if="benchmarkComparison === 'worse'">
             Over this window the {{ benchmarkLabel || 'benchmark' }} fell harder ({{
               formatPercent(benchmarkDrawdown!)
-            }}) than the portfolio.
+            }}) than {{ seriesNoun }}.
           </template>
           <template v-else-if="benchmarkComparison === 'better'">
             Over this window the {{ benchmarkLabel || 'benchmark' }} held up better ({{
               formatPercent(benchmarkDrawdown!)
-            }}) than the portfolio.
+            }}) than {{ seriesNoun }}.
           </template>
           <template v-else-if="benchmarkComparison === 'similar'">
-            Over this window the {{ benchmarkLabel || 'benchmark' }} moved roughly in line with the
-            portfolio.
+            Over this window the {{ benchmarkLabel || 'benchmark' }} moved roughly in line with
+            {{ seriesNoun }}.
           </template>
         </p>
       </div>
