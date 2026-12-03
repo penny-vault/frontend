@@ -1,11 +1,17 @@
 <script setup lang="ts">
-// Editor for a portfolio.TargetWeights strategy parameter: a list of
+// Editor for a portfolio.WeightedAssetList strategy parameter: a list of
 // holdings with target weights, anything left over held in cash. Edits the
 // pvbt text form ("SPY:0.6,IEF:0.4") so presets and defaults load as-is.
 import { computed, ref, watch } from 'vue'
 import TickerPicker from '@/components/ui/TickerPicker.vue'
 import type { SecurityResult } from '@/api/endpoints/securities'
-import { formatPct, formatWeights, parseWeights, weightsTotal } from '@/util/strategyParams'
+import {
+  formatPct,
+  formatWeights,
+  parseWeights,
+  weightsOver,
+  weightsTotal
+} from '@/util/strategyParams'
 
 const props = defineProps<{
   modelValue: string
@@ -59,7 +65,9 @@ const parsed = computed(() =>
 )
 
 function commit() {
-  const text = formatWeights(parsed.value)
+  // Only empty rows left: the value is blank, which an optional parameter allows.
+  const blank = rows.value.every((r) => !r.ticker && r.pct.trim() === '')
+  const text = blank ? '' : formatWeights(parsed.value)
   lastEmitted = text
   emit('update:modelValue', text)
 }
@@ -87,7 +95,7 @@ function setPct(row: Row, v: string) {
 }
 
 const total = computed(() => weightsTotal(parsed.value))
-const over = computed(() => total.value > 1 + 1e-9)
+const over = computed(() => weightsOver(parsed.value))
 const cash = computed(() => Math.max(0, 1 - total.value))
 
 // Strip segments. Shares are scaled to fit when the total is over 100%.
@@ -131,7 +139,11 @@ const summary = computed(() => {
           {{ s.ticker || '?' }}
         </span>
       </span>
-      <span v-if="!over && cash > 0" class="ae-seg ae-seg--cash" :style="{ width: `${cash * 100}%` }">
+      <span
+        v-if="!over && cash > 0"
+        class="ae-seg ae-seg--cash"
+        :style="{ width: `${cash * 100}%` }"
+      >
         <span v-if="cash >= 0.09" class="ae-seg-label dark">Cash</span>
       </span>
     </div>
@@ -169,7 +181,14 @@ const summary = computed(() => {
           :aria-label="`Remove ${r.ticker || `holding ${i + 1}`}`"
           @click="removeRow(r.key)"
         >
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+          >
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>

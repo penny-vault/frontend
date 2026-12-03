@@ -9,7 +9,13 @@ import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import TickerPicker from '@/components/ui/TickerPicker.vue'
 import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
-import { paramError, paramText, paramValue } from '@/util/strategyParams'
+import {
+  defaultPresetLabel,
+  defaultValues,
+  paramError,
+  paramValue,
+  presetValues
+} from '@/util/strategyParams'
 import type { SecurityResult } from '@/api/endpoints/securities'
 
 const route = useRoute()
@@ -83,22 +89,19 @@ const presets = computed(() => strategy.value?.describe?.presets ?? [])
 
 const paramValues = ref<Record<string, string>>({})
 
+// New portfolios start from the strategy's defaults; a preset is applied
+// only when the user picks one.
+const presetName = ref('')
+
 function initParamValues() {
-  // Defaults first, then the first preset on top: a preset may set only some
-  // parameters.
-  const vals: Record<string, string> = {}
-  for (const p of parameters.value) vals[p.name] = paramText(p.default)
-  for (const [k, v] of Object.entries(presets.value[0]?.parameters ?? {})) vals[k] = paramText(v)
-  paramValues.value = vals
+  presetName.value = ''
+  paramValues.value = defaultValues(parameters.value)
 }
 
 function onPresetChange(e: Event) {
-  const name = (e.target as HTMLSelectElement).value
-  const preset = presets.value.find((p) => p.name === name)
-  if (!preset) return
-  for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = paramText(v)
-  }
+  // Start over from the defaults so nothing from the previous preset carries over.
+  presetName.value = (e.target as HTMLSelectElement).value
+  paramValues.value = presetValues(parameters.value, presets.value, presetName.value)
 }
 
 watch(parameters, initParamValues)
@@ -194,7 +197,6 @@ async function onSubmit() {
     submitting.value = false
   }
 }
-
 </script>
 
 <template>
@@ -315,7 +317,14 @@ async function onSubmit() {
           <div v-if="parameters.length" class="pc-card">
             <div class="pc-card-header">
               <div class="pc-card-title">Parameters</div>
-              <select v-if="presets.length" class="pc-preset-select" @change="onPresetChange">
+              <select
+                v-if="presets.length"
+                class="pc-preset-select"
+                aria-label="Preset"
+                :value="presetName"
+                @change="onPresetChange"
+              >
+                <option value="">{{ defaultPresetLabel(presets) }}</option>
                 <option v-for="p in presets" :key="p.name" :value="p.name">{{ p.name }}</option>
               </select>
             </div>

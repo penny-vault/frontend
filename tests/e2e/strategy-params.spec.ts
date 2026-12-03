@@ -39,14 +39,80 @@ test.describe('Strategy parameters', () => {
     const req = createRequest(page)
     await page.getByRole('button', { name: 'Create portfolio' }).click()
     const body = (await req).postDataJSON() as { parameters: Record<string, unknown> }
-    expect(body.parameters).toMatchObject({
+    expect(body.parameters).toEqual({
       lookback: 12,
       top_n: 3,
       rebalance_threshold: 0.05,
+      factors: 'Value,Momentum',
+      levered: '',
+      'min-holdings': '',
+      signal: '',
       'risk-on': 'VTI,VEA,VWO',
       'cash-ticker': 'BIL',
       period: 'Weekly',
       'trend-filter': false
     })
+  })
+
+  test('starts from the defaults and resets before applying a preset', async ({ page }) => {
+    await page.goto('/portfolios/new?strategy=adm')
+    const preset = page.getByRole('combobox', { name: 'Preset' })
+    // adm has a preset named "default", so the defaults option says so plainly.
+    await expect(preset.locator('option:checked')).toHaveText('Strategy defaults')
+    await expect(page.locator('#pc-param-lookback')).toHaveValue('12')
+
+    await preset.selectOption('aggressive')
+    await expect(page.locator('#pc-param-lookback')).toHaveValue('6')
+    await expect(page.getByRole('button', { name: 'Momentum', pressed: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Value', pressed: false })).toBeVisible()
+
+    // "quality" sets only factors: lookback goes back to the default, not 6.
+    await preset.selectOption('quality')
+    await expect(page.locator('#pc-param-lookback')).toHaveValue('12')
+    await expect(page.getByRole('button', { name: 'Quality', pressed: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Momentum', pressed: false })).toBeVisible()
+
+    await preset.selectOption('')
+    await expect(page.getByRole('button', { name: 'Value', pressed: true })).toBeVisible()
+  })
+
+  test('multiple choice can pick any number, including none', async ({ page }) => {
+    await page.goto('/portfolios/new?strategy=adm')
+    await page.getByRole('button', { name: 'Value' }).click()
+    await page.getByRole('button', { name: 'Momentum' }).click()
+    await expect(page.getByRole('button', { name: 'Create portfolio' })).toBeEnabled()
+
+    const req = createRequest(page)
+    await page.getByRole('button', { name: 'Create portfolio' }).click()
+    const body = (await req).postDataJSON() as { parameters: Record<string, unknown> }
+    expect(body.parameters.factors).toBe('')
+  })
+
+  test('shows the allowed range and blocks values outside it', async ({ page }) => {
+    await page.goto('/portfolios/new?strategy=adm')
+    const lookback = page.locator('#pc-param-lookback')
+    await expect(lookback).toHaveAttribute('min', '1')
+    await expect(lookback).toHaveAttribute('max', '24')
+    await expect(page.locator('#pc-param-lookback-hint')).toContainText('Allowed: 1 to 24.')
+
+    await lookback.fill('30')
+    await expect(page.locator('#pc-param-lookback-error')).toContainText('from 1 to 24')
+    await expect(page.getByRole('button', { name: 'Create portfolio' })).toBeDisabled()
+
+    // 0 is a real lower limit.
+    await page.locator('#pc-param-min-holdings').fill('-1')
+    await lookback.fill('12')
+    await expect(page.locator('#pc-param-min-holdings-error')).toContainText('at least 0')
+    await page.locator('#pc-param-min-holdings').fill('0')
+    await expect(page.getByRole('button', { name: 'Create portfolio' })).toBeEnabled()
+  })
+
+  test('an optional pick-one parameter has a blank option', async ({ page }) => {
+    await page.goto('/portfolios/new?strategy=adm')
+    const signal = page.locator('#pc-param-signal')
+    await expect(signal.locator('option:checked')).toHaveText('Not set')
+    await signal.selectOption('EMA')
+    await signal.selectOption('')
+    await expect(page.getByRole('button', { name: 'Create portfolio' })).toBeEnabled()
   })
 })

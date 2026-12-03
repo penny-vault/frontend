@@ -1248,13 +1248,54 @@ export const strategyListFixture: Strategy[] = [
       name: 'Adaptive Momentum',
       description: 'Dual-momentum rotation across global equity and bond sleeves.',
       parameters: [
-        { name: 'lookback', type: 'int', default: 12, description: 'Lookback period in months' },
-        { name: 'top_n', type: 'int', default: 3, description: 'Number of top assets to hold' },
+        {
+          name: 'lookback',
+          type: 'int',
+          default: 12,
+          description: 'Lookback period in months',
+          min: 1,
+          max: 24
+        },
+        {
+          name: 'top_n',
+          type: 'int',
+          default: 3,
+          description: 'Number of top assets to hold',
+          min: 1,
+          max: 10
+        },
         {
           name: 'rebalance_threshold',
           type: 'float64',
           default: '0.05',
-          description: 'Minimum drift before rebalancing'
+          description: 'Minimum drift before rebalancing',
+          min: 0,
+          max: 1
+        },
+        {
+          name: 'factors',
+          type: '[]string',
+          default: 'Value,Momentum',
+          description: 'Factor tilts applied when ranking assets',
+          choices: ['Value', 'Momentum', 'Quality', 'Low Volatility']
+        },
+        {
+          name: 'levered',
+          type: 'universe.Universe',
+          description: 'Leveraged ETF held when every signal is bullish (blank uses the built-in TQQQ splice)'
+        },
+        {
+          name: 'min-holdings',
+          type: 'int',
+          default: '',
+          description: 'Fewest assets held each rebalance (blank means no minimum)',
+          min: 0
+        },
+        {
+          name: 'signal',
+          type: 'string',
+          description: 'Trend signal (blank uses the strategy’s own choice)',
+          choices: ['SMA', 'EMA']
         },
         {
           name: 'risk-on',
@@ -1284,7 +1325,17 @@ export const strategyListFixture: Strategy[] = [
       ],
       presets: [
         { name: 'default', parameters: { lookback: 12, top_n: 3, rebalance_threshold: 0.05 } },
-        { name: 'aggressive', parameters: { lookback: 6, top_n: 5, rebalance_threshold: 0.02 } }
+        {
+          name: 'aggressive',
+          parameters: {
+            lookback: 6,
+            top_n: 5,
+            rebalance_threshold: 0.02,
+            factors: 'Momentum',
+            period: 'Weekly'
+          }
+        },
+        { name: 'quality', parameters: { factors: 'Quality,Low Volatility' } }
       ],
       schedule: '0 16 * * 1-5',
       benchmark: 'SPY'
@@ -1313,7 +1364,7 @@ export const strategyListFixture: Strategy[] = [
       parameters: [
         {
           name: 'holdings',
-          type: 'portfolio.TargetWeights',
+          type: 'portfolio.WeightedAssetList',
           default: 'SPY:1.0',
           description: 'Weights below 100% leave the rest in cash.'
         }

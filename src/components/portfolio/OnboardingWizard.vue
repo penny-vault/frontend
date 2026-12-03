@@ -7,7 +7,13 @@ import type { Strategy, StrategyParameter } from '@/api/endpoints/strategies'
 import { createPortfolio } from '@/api/endpoints/portfolios'
 import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
 import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
-import { paramError, paramText, paramValue } from '@/util/strategyParams'
+import {
+  defaultPresetLabel,
+  defaultValues,
+  paramError,
+  paramValue,
+  presetValues
+} from '@/util/strategyParams'
 
 const router = useRouter()
 const queryClient = useQueryClient()
@@ -57,13 +63,13 @@ function strategyShortDescription(s: Strategy): string {
   return firstPara.length > 180 ? firstPara.slice(0, 177).trimEnd() + '...' : firstPara
 }
 
+// New portfolios start from the strategy's defaults; a preset is applied
+// only when the user picks one.
+const presetName = ref('')
+
 function initParamValues() {
-  // Defaults first, then the first preset on top: a preset may set only some
-  // parameters.
-  const vals: Record<string, string> = {}
-  for (const p of parameters.value) vals[p.name] = paramText(p.default)
-  for (const [k, v] of Object.entries(presets.value[0]?.parameters ?? {})) vals[k] = paramText(v)
-  paramValues.value = vals
+  presetName.value = ''
+  paramValues.value = defaultValues(parameters.value)
 }
 
 const portfolioName = ref('')
@@ -76,12 +82,9 @@ function pickStrategy(s: Strategy) {
 }
 
 function onPresetChange(e: Event) {
-  const name = (e.target as HTMLSelectElement).value
-  const preset = presets.value.find((p) => p.name === name)
-  if (!preset) return
-  for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = paramText(v)
-  }
+  // Start over from the defaults so nothing from the previous preset carries over.
+  presetName.value = (e.target as HTMLSelectElement).value
+  paramValues.value = presetValues(parameters.value, presets.value, presetName.value)
 }
 
 function coercedParams(): Record<string, unknown> {
@@ -282,7 +285,8 @@ const stepsMeta = [
 
             <div v-if="presets.length" class="ow-preset-row">
               <label class="ow-label" for="ow-preset">Preset</label>
-              <select id="ow-preset" class="ow-input" @change="onPresetChange">
+              <select id="ow-preset" class="ow-input" :value="presetName" @change="onPresetChange">
+                <option value="">{{ defaultPresetLabel(presets) }}</option>
                 <option v-for="p in presets" :key="p.name" :value="p.name">
                   {{ p.name }}
                 </option>

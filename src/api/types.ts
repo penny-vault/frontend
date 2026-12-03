@@ -1230,6 +1230,21 @@ export interface components {
             /** @description Default value — may be any JSON-serializable type. */
             default?: unknown;
             description?: string | null;
+            /**
+             * @description Allowed values. A `string` parameter takes one; a `[]string`
+             *     parameter takes any number, sent as `Value,Momentum`.
+             */
+            choices?: string[];
+            /**
+             * Format: double
+             * @description Smallest allowed value. Absent when there is no lower limit.
+             */
+            min?: number;
+            /**
+             * Format: double
+             * @description Largest allowed value. Absent when there is no upper limit.
+             */
+            max?: number;
         };
         StrategyPreset: {
             name: string;

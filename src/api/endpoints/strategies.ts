@@ -1,35 +1,16 @@
 import { apiClient } from '../client'
+import type { components } from '../types'
 
-// Strategy registry — hand-typed against the pv-api openapi (Strategy /
-// StrategyDescribe / StrategyParameter / StrategyPreset). The generated
-// types.ts predates these schemas; regenerate once the backend bump lands.
+// Strategy registry. Strategy itself is still hand-typed against the pv-api
+// openapi; the describe, parameter and preset types are generated.
 
 export type StrategyInstallState = 'pending' | 'installing' | 'ready' | 'failed'
 
-export interface StrategyParameter {
-  name: string
-  /** pvbt's Go type name: int, float64, bool, string, asset.Asset, universe.Universe, portfolio.TargetWeights. */
-  type: string
-  default?: unknown
-  description?: string | null
-  /** Allowed values, from pvbt's `choices` tag (pending in pvbt and pv-api). */
-  choices?: string[] | null
-}
-
-export interface StrategyPreset {
-  name: string
-  parameters: Record<string, unknown>
-}
-
-export interface StrategyDescribe {
-  shortCode: string
-  name: string
-  description?: string | null
-  parameters: StrategyParameter[]
-  presets?: StrategyPreset[]
-  schedule: string
-  benchmark: string
-}
+// Generated from pv-api's openapi.yaml. A parameter's `type` is pvbt's Go type
+// name; `choices`, `min` and `max` come from the strategy's struct tags.
+export type StrategyParameter = components['schemas']['StrategyParameter']
+export type StrategyPreset = components['schemas']['StrategyPreset']
+export type StrategyDescribe = components['schemas']['StrategyDescribe']
 
 export interface Strategy {
   shortCode: string
