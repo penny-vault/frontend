@@ -20,7 +20,7 @@ test.describe('Portfolio Risk', () => {
     // KPI strip — 6 flippable kpi wrappers
     await expect(page.locator('.prr-kpis .fk-scene')).toHaveCount(6, { timeout: 10_000 })
     // Sortino gauge inside a KpiCard
-    await expect(page.locator('.sg-chart canvas')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.sg-chart canvas').first()).toBeVisible({ timeout: 10_000 })
     // Holdings attribution — rows rendered
     await expect(page.locator('.hac-row').first()).toBeVisible({ timeout: 10_000 })
     // Monthly contribution — list-based chart with rows

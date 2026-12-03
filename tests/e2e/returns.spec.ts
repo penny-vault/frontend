@@ -17,7 +17,7 @@ test.describe('Portfolio Returns', () => {
   test('renders stats, heatmap, and annual list', async ({ page }) => {
     await page.goto(`/portfolios/${DEMO_ID}/returns`)
     await expect(page.locator('.pr-kpis .kpi')).toHaveCount(6, { timeout: 10_000 })
-    await expect(page.locator('.heatmap-chart canvas')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.heatmap-chart canvas').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('.arl li').first()).toBeVisible()
   })
 
