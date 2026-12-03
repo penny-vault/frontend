@@ -8,7 +8,8 @@ import { useRecalculatingQuery } from './useRecalculatingQuery'
 
 export function usePortfolioMeasurements(
   portfolioId: Ref<string | null>,
-  params: Ref<GetPerformanceParams>
+  params: Ref<GetPerformanceParams>,
+  opts: { keepPreviousOnParamChange?: boolean } = {}
 ) {
   return useRecalculatingQuery<PortfolioPerformance>({
     queryKey: computed(() => ['portfolio', portfolioId.value, 'performance', params.value]),
@@ -17,6 +18,9 @@ export function usePortfolioMeasurements(
       return getPortfolioPerformance(portfolioId.value, params.value)
     },
     enabled: computed(() => !!portfolioId.value),
-    staleTime: 5 * 60_000
+    staleTime: 5 * 60_000,
+    keepPreviousIf: opts.keepPreviousOnParamChange
+      ? (prev) => prev[1] === portfolioId.value
+      : undefined
   })
 }

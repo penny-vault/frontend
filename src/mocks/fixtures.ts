@@ -12,7 +12,6 @@ import type {
   HoldingsHistoryResponse,
   PredictionResponse,
   TransactionsResponse,
-  HoldingsImpactResponse,
   PortfolioFactorAnalysis,
   FactorPeriod,
   FactorPeriodKey,
@@ -90,7 +89,6 @@ function buildPerformance(slug: string): PortfolioPerformance {
     portfolioSlug: slug,
     from: points[0]!.date,
     to: points[points.length - 1]!.date,
-    resolution: 'daily',
     points
   }
 }
@@ -110,7 +108,8 @@ export const portfolioFixture: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2015-01-02',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: 100_000
 }
 
 export const portfolioFixture2: Portfolio = {
@@ -125,7 +124,8 @@ export const portfolioFixture2: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2019-06-15',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: null
 }
 
 export const portfolioFixture3: Portfolio = {
@@ -140,7 +140,8 @@ export const portfolioFixture3: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2021-01-04',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: null
 }
 
 export const summaryFixture1: PortfolioSummary = {
@@ -725,119 +726,10 @@ export const transactionsMap: Record<string, TransactionsResponse> = {
   [PORTFOLIO_SLUG_3]: transactionsFixture3
 }
 
-// Holdings impact — mock. Numbers are hand-picked to tell a plausible
-// concentration story (NVDA + TSLA punching above weight, BND a small
-// drag, VTI the workhorse).
-const holdingsImpactFixture1: HoldingsImpactResponse = {
-  portfolioSlug: PORTFOLIO_SLUG_1,
-  asOf: '2026-04-14',
-  currency: 'USD',
-  periods: [
-    {
-      period: 'inception',
-      label: 'Since inception',
-      startDate: '2015-01-02',
-      endDate: '2026-04-14',
-      years: 11.28,
-      cumulativeReturn: 2.37,
-      annualizedReturn: 0.1147,
-      items: [
-        { ticker: 'VTI', contribution: 0.45, avgWeight: 0.28, holdingDays: 4120 },
-        { ticker: 'QQQ', contribution: 0.32, avgWeight: 0.18, holdingDays: 3890 },
-        { ticker: 'NVDA', contribution: 0.3, avgWeight: 0.04, holdingDays: 2640 },
-        { ticker: 'AAPL', contribution: 0.24, avgWeight: 0.07, holdingDays: 3900 },
-        { ticker: 'MSFT', contribution: 0.2, avgWeight: 0.06, holdingDays: 3900 },
-        { ticker: 'TSLA', contribution: 0.16, avgWeight: 0.03, holdingDays: 2100 },
-        { ticker: 'GOOGL', contribution: 0.13, avgWeight: 0.05, holdingDays: 3900 },
-        { ticker: 'AMZN', contribution: 0.12, avgWeight: 0.05, holdingDays: 3900 },
-        { ticker: 'META', contribution: 0.09, avgWeight: 0.03, holdingDays: 3200 },
-        { ticker: 'VEA', contribution: 0.08, avgWeight: 0.12, holdingDays: 4120 },
-        { ticker: 'COST', contribution: 0.06, avgWeight: 0.03, holdingDays: 3500 },
-        { ticker: 'UNH', contribution: 0.05, avgWeight: 0.03, holdingDays: 3200 },
-        { ticker: 'JPM', contribution: 0.04, avgWeight: 0.03, holdingDays: 3100 },
-        { ticker: 'JNJ', contribution: 0.02, avgWeight: 0.03, holdingDays: 4000 },
-        { ticker: 'BND', contribution: -0.03, avgWeight: 0.08, holdingDays: 4120 }
-      ],
-      rest: { count: 14, contribution: 0.14 }
-    },
-    {
-      period: '5y',
-      label: 'Last 5 years',
-      startDate: '2021-04-14',
-      endDate: '2026-04-14',
-      years: 5,
-      cumulativeReturn: 0.82,
-      annualizedReturn: 0.1274,
-      items: [
-        { ticker: 'VTI', contribution: 0.2, avgWeight: 0.28, holdingDays: 1825 },
-        { ticker: 'QQQ', contribution: 0.15, avgWeight: 0.19, holdingDays: 1825 },
-        { ticker: 'NVDA', contribution: 0.14, avgWeight: 0.05, holdingDays: 1825 },
-        { ticker: 'MSFT', contribution: 0.1, avgWeight: 0.06, holdingDays: 1825 },
-        { ticker: 'AAPL', contribution: 0.08, avgWeight: 0.07, holdingDays: 1825 },
-        { ticker: 'META', contribution: 0.05, avgWeight: 0.03, holdingDays: 1620 },
-        { ticker: 'GOOGL', contribution: 0.04, avgWeight: 0.05, holdingDays: 1825 },
-        { ticker: 'AMZN', contribution: 0.03, avgWeight: 0.04, holdingDays: 1825 },
-        { ticker: 'TSLA', contribution: 0.03, avgWeight: 0.03, holdingDays: 1825 },
-        { ticker: 'VEA', contribution: 0.01, avgWeight: 0.11, holdingDays: 1825 },
-        { ticker: 'BND', contribution: -0.02, avgWeight: 0.08, holdingDays: 1825 }
-      ],
-      rest: { count: 9, contribution: 0.01 }
-    },
-    {
-      period: '3y',
-      label: 'Last 3 years',
-      startDate: '2023-04-14',
-      endDate: '2026-04-14',
-      years: 3,
-      cumulativeReturn: 0.362,
-      annualizedReturn: 0.1083,
-      items: [
-        { ticker: 'NVDA', contribution: 0.1, avgWeight: 0.05, holdingDays: 1095 },
-        { ticker: 'VTI', contribution: 0.08, avgWeight: 0.28, holdingDays: 1095 },
-        { ticker: 'QQQ', contribution: 0.07, avgWeight: 0.19, holdingDays: 1095 },
-        { ticker: 'MSFT', contribution: 0.04, avgWeight: 0.06, holdingDays: 1095 },
-        { ticker: 'META', contribution: 0.04, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'AAPL', contribution: 0.03, avgWeight: 0.07, holdingDays: 1095 },
-        { ticker: 'GOOGL', contribution: 0.02, avgWeight: 0.05, holdingDays: 1095 },
-        { ticker: 'AMZN', contribution: 0.02, avgWeight: 0.04, holdingDays: 1095 },
-        { ticker: 'COST', contribution: 0.01, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'VEA', contribution: 0.01, avgWeight: 0.11, holdingDays: 1095 },
-        { ticker: 'TSLA', contribution: -0.01, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'BND', contribution: -0.02, avgWeight: 0.08, holdingDays: 1095 }
-      ],
-      rest: { count: 8, contribution: 0.022 }
-    },
-    {
-      period: '1y',
-      label: 'Last 12 months',
-      startDate: '2025-04-14',
-      endDate: '2026-04-14',
-      years: 1,
-      cumulativeReturn: 0.1832,
-      annualizedReturn: 0.1832,
-      items: [
-        { ticker: 'NVDA', contribution: 0.058, avgWeight: 0.05, holdingDays: 365 },
-        { ticker: 'VTI', contribution: 0.04, avgWeight: 0.28, holdingDays: 365 },
-        { ticker: 'QQQ', contribution: 0.03, avgWeight: 0.19, holdingDays: 365 },
-        { ticker: 'MSFT', contribution: 0.025, avgWeight: 0.06, holdingDays: 365 },
-        { ticker: 'META', contribution: 0.02, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'AAPL', contribution: 0.018, avgWeight: 0.07, holdingDays: 365 },
-        { ticker: 'GOOGL', contribution: 0.012, avgWeight: 0.05, holdingDays: 365 },
-        { ticker: 'COST', contribution: 0.008, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'AMZN', contribution: 0.005, avgWeight: 0.04, holdingDays: 365 },
-        { ticker: 'TSLA', contribution: -0.005, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'UNH', contribution: -0.012, avgWeight: 0.03, holdingDays: 365 }
-      ],
-      rest: { count: 9, contribution: 0.004 }
-    }
-  ]
-}
-
-export const holdingsImpactMap: Record<string, HoldingsImpactResponse> = {
-  [PORTFOLIO_SLUG_1]: holdingsImpactFixture1,
-  [PORTFOLIO_SLUG_2]: { ...holdingsImpactFixture1, portfolioSlug: PORTFOLIO_SLUG_2 },
-  [PORTFOLIO_SLUG_3]: { ...holdingsImpactFixture1, portfolioSlug: PORTFOLIO_SLUG_3 }
-}
+// Portfolios that have holdings-impact data. The figures themselves are
+// computed in securityContribution.ts from the same per-security profit as
+// the filtered /performance series.
+export const holdingsImpactSlugs = new Set([PORTFOLIO_SLUG_1, PORTFOLIO_SLUG_2, PORTFOLIO_SLUG_3])
 
 // Factor analysis — mock. Story: a growth/momentum-tilted portfolio,
 // underweight value and low-vol, slightly small-cap biased, positive
@@ -1356,20 +1248,134 @@ export const strategyListFixture: Strategy[] = [
       name: 'Adaptive Momentum',
       description: 'Dual-momentum rotation across global equity and bond sleeves.',
       parameters: [
-        { name: 'lookback', type: 'int', default: 12, description: 'Lookback period in months' },
-        { name: 'top_n', type: 'int', default: 3, description: 'Number of top assets to hold' },
+        {
+          name: 'lookback',
+          type: 'int',
+          default: 12,
+          description: 'Lookback period in months',
+          min: 1,
+          max: 24
+        },
+        {
+          name: 'top_n',
+          type: 'int',
+          default: 3,
+          description: 'Number of top assets to hold',
+          min: 1,
+          max: 10
+        },
         {
           name: 'rebalance_threshold',
-          type: 'float',
-          default: 0.05,
-          description: 'Minimum drift before rebalancing'
+          type: 'float64',
+          default: '0.05',
+          description: 'Minimum drift before rebalancing',
+          min: 0,
+          max: 1
+        },
+        {
+          name: 'factors',
+          type: '[]string',
+          default: 'Value,Momentum',
+          description: 'Factor tilts applied when ranking assets',
+          choices: ['Value', 'Momentum', 'Quality', 'Low Volatility']
+        },
+        {
+          name: 'levered',
+          type: 'universe.Universe',
+          description:
+            'Leveraged ETF held when every signal is bullish (blank uses the built-in TQQQ splice)'
+        },
+        {
+          name: 'min-holdings',
+          type: 'int',
+          default: '',
+          description: 'Fewest assets held each rebalance (blank means no minimum)',
+          min: 0
+        },
+        {
+          name: 'signal',
+          type: 'string',
+          description: 'Trend signal (blank uses the strategy’s own choice)',
+          choices: ['SMA', 'EMA']
+        },
+        {
+          name: 'risk-on',
+          type: 'universe.Universe',
+          default: 'VTI,VEA,VWO',
+          description: 'Assets ranked by momentum when the market is in an uptrend'
+        },
+        {
+          name: 'cash-ticker',
+          type: 'asset.Asset',
+          default: 'BIL',
+          description: 'Held when no risk-on asset has positive momentum'
+        },
+        {
+          name: 'period',
+          type: 'string',
+          default: 'Monthly',
+          description: 'Rebalancing frequency',
+          choices: ['Weekly', 'Monthly']
+        },
+        {
+          name: 'trend-filter',
+          type: 'bool',
+          default: 'true',
+          description: 'Move to cash when the benchmark is below its 10-month average'
         }
       ],
       presets: [
         { name: 'default', parameters: { lookback: 12, top_n: 3, rebalance_threshold: 0.05 } },
-        { name: 'aggressive', parameters: { lookback: 6, top_n: 5, rebalance_threshold: 0.02 } }
+        {
+          name: 'aggressive',
+          parameters: {
+            lookback: 6,
+            top_n: 5,
+            rebalance_threshold: 0.02,
+            factors: 'Momentum',
+            period: 'Weekly'
+          }
+        },
+        { name: 'quality', parameters: { factors: 'Quality,Low Volatility' } }
       ],
       schedule: '0 16 * * 1-5',
+      benchmark: 'SPY'
+    }
+  },
+  {
+    shortCode: 'bnh',
+    repoOwner: 'penny-vault',
+    repoName: 'buy-and-hold',
+    cloneUrl: 'https://github.com/penny-vault/buy-and-hold',
+    isOfficial: true,
+    description: 'Hold a fixed mix of funds and rebalance once a year.',
+    categories: ['passive'],
+    stars: 54,
+    installState: 'ready',
+    installedVer: 'v1.0.1',
+    installedAt: '2026-07-14T00:00:00Z',
+    cagr: 0.0874,
+    sharpe: 0.71,
+    maxDrawDown: -0.3372,
+    describe: {
+      shortCode: 'bnh',
+      name: 'Buy and Hold',
+      description:
+        'Allocates to a fixed set of funds and rebalances back to the target weights each December.',
+      parameters: [
+        {
+          name: 'holdings',
+          type: 'portfolio.WeightedAssetList',
+          default: 'SPY:1.0',
+          description: 'Weights below 100% leave the rest in cash.'
+        }
+      ],
+      presets: [
+        { name: 'SP500', parameters: { holdings: 'SPY:1.0' } },
+        { name: 'SixtyForty', parameters: { holdings: 'SPY:0.6,IEF:0.4' } },
+        { name: 'ThreeFund', parameters: { holdings: 'VTI:0.6,VXUS:0.3,BND:0.1' } }
+      ],
+      schedule: '@monthend',
       benchmark: 'SPY'
     }
   },

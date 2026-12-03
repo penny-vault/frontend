@@ -7,8 +7,8 @@ export type PortfolioSummary = components['schemas']['PortfolioSummary']
 export type Drawdown = components['schemas']['Drawdown']
 export type PortfolioStatistic = components['schemas']['PortfolioStatistic']
 export type TrailingReturnRow = components['schemas']['TrailingReturnRow']
-export type PortfolioPerformance = components['schemas']['PortfolioPerformance']
 export type PerformancePoint = components['schemas']['PerformancePoint']
+export type PortfolioPerformance = components['schemas']['PortfolioPerformance']
 export type Holding = components['schemas']['Holding']
 export type HoldingsResponse = components['schemas']['HoldingsResponse']
 export type HistoricalHolding = components['schemas']['HistoricalHolding']
@@ -28,8 +28,7 @@ export type MetricGroup = components['schemas']['MetricGroup']
 export type RecalculatingResponse = components['schemas']['RecalculatingResponse']
 
 export type MaybeRecalculating<T> =
-  | { recalculating: false; data: T }
-  | { recalculating: true; info: RecalculatingResponse }
+  { recalculating: false; data: T } | { recalculating: true; info: RecalculatingResponse }
 
 async function getOrRecalculating<T>(
   url: string,
@@ -99,8 +98,27 @@ export function getPortfolioSummary(slug: string): Promise<MaybeRecalculating<Po
   return getOrRecalculating<PortfolioSummary>(`/portfolios/${slug}/summary`)
 }
 
-export function getPortfolioDrawdowns(slug: string): Promise<MaybeRecalculating<Drawdown[]>> {
-  return getOrRecalculating<Drawdown[]>(`/portfolios/${slug}/drawdowns`)
+export interface GetDrawdownsParams {
+  /** Security ids from getPortfolioSecurities; empty or omitted means unfiltered. */
+  securities?: string[]
+  /**
+   * With securities: 'return' (default) finds drawdowns of the selection held
+   * on its own; 'contribution' finds drops in its share of the portfolio.
+   */
+  measure?: DrawdownMeasure
+}
+export type DrawdownMeasure = components['schemas']['DrawdownMeasure']
+
+export function getPortfolioDrawdowns(
+  slug: string,
+  params: GetDrawdownsParams = {}
+): Promise<MaybeRecalculating<Drawdown[]>> {
+  const queryParams: Record<string, string> = {}
+  if (params.securities?.length) {
+    queryParams.securities = params.securities.join(',')
+    if (params.measure) queryParams.measure = params.measure
+  }
+  return getOrRecalculating<Drawdown[]>(`/portfolios/${slug}/drawdowns`, { params: queryParams })
 }
 
 export function getPortfolioStatistics(
@@ -130,14 +148,34 @@ export function getPortfolioTrailingReturns(
 export interface GetPerformanceParams {
   from?: string
   to?: string
-  resolution?: 'daily' | 'weekly' | 'monthly'
+  /**
+   * Security ids from getPortfolioSecurities. When set, each point also has
+   * selectedValue and selectedMarketValue for these securities. Empty or
+   * omitted means unfiltered.
+   */
+  securities?: string[]
 }
 
 export function getPortfolioPerformance(
   slug: string,
   params: GetPerformanceParams = {}
 ): Promise<MaybeRecalculating<PortfolioPerformance>> {
-  return getOrRecalculating<PortfolioPerformance>(`/portfolios/${slug}/performance`, { params })
+  const { securities, ...rest } = params
+  const queryParams: Record<string, string> = {}
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined) queryParams[k] = v
+  if (securities?.length) queryParams.securities = securities.join(',')
+  return getOrRecalculating<PortfolioPerformance>(`/portfolios/${slug}/performance`, {
+    params: queryParams
+  })
+}
+
+export type PortfolioSecurity = components['schemas']['PortfolioSecurity']
+export type PortfolioSecuritiesResponse = components['schemas']['PortfolioSecuritiesResponse']
+
+export function getPortfolioSecurities(
+  slug: string
+): Promise<MaybeRecalculating<PortfolioSecuritiesResponse>> {
+  return getOrRecalculating<PortfolioSecuritiesResponse>(`/portfolios/${slug}/securities`)
 }
 
 export function getPortfolioHoldings(slug: string): Promise<MaybeRecalculating<HoldingsResponse>> {
@@ -177,14 +215,15 @@ export function getPortfolioTransactions(
   })
 }
 
-export type HoldingsImpactResponse = components['schemas']['HoldingsImpactResponse']
-export type HoldingsImpactPeriod = components['schemas']['HoldingsImpactPeriod']
 export type HoldingsImpactItem = components['schemas']['HoldingsImpactItem']
+export type HoldingsImpactPeriod = components['schemas']['HoldingsImpactPeriod']
+export type HoldingsImpactResponse = components['schemas']['HoldingsImpactResponse']
 export type HoldingsImpactRest = components['schemas']['HoldingsImpactRest']
 export type HoldingsImpactPeriodKey = HoldingsImpactPeriod['period']
 
 export interface GetHoldingsImpactParams {
-  top?: number
+  /** Named items per period; 'all' returns every holding with an empty rest. */
+  top?: number | 'all'
 }
 
 export function getPortfolioHoldingsImpact(

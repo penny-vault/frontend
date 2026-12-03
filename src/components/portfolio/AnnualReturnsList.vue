@@ -54,11 +54,13 @@ function rowClass(year: number): string {
     >
       <div class="arl-top">
         <span class="arl-year">{{ a.year }}</span>
-        <span class="arl-pf num" :class="a.portfolio >= 0 ? 'up' : 'down'">
+        <span v-if="a.held === false" class="arl-pf arl-none">Not held</span>
+        <span v-else class="arl-pf num" :class="a.portfolio >= 0 ? 'up' : 'down'">
           {{ formatSignedPercent(a.portfolio) }}
         </span>
       </div>
       <AnimatedBar
+        v-if="a.held !== false"
         :value="barValue(a.portfolio)"
         :gradient="a.portfolio >= 0 ? 'var(--grad-primary-to-gain)' : 'var(--grad-gain-to-warn)'"
         :animate="true"
@@ -66,7 +68,7 @@ function rowClass(year: number): string {
       />
       <div class="arl-bot">
         <span class="arl-bench num">bench {{ formatSignedPercent(a.benchmark) }}</span>
-        <span class="arl-delta" :class="a.delta >= 0 ? 'up' : 'down'">
+        <span v-if="a.held !== false" class="arl-delta" :class="a.delta >= 0 ? 'up' : 'down'">
           {{ a.delta >= 0 ? '+' : '' }}{{ (a.delta * 100).toFixed(2) }}pp
         </span>
       </div>
@@ -75,6 +77,10 @@ function rowClass(year: number): string {
 </template>
 
 <style scoped>
+.arl-none {
+  color: var(--text-4);
+  font-size: 12px;
+}
 .arl {
   list-style: none;
   padding: 0;

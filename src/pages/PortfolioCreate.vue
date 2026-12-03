@@ -8,6 +8,14 @@ import { createPortfolio } from '@/api/endpoints/portfolios'
 import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import TickerPicker from '@/components/ui/TickerPicker.vue'
+import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
+import {
+  defaultPresetLabel,
+  defaultValues,
+  paramError,
+  paramValue,
+  presetValues
+} from '@/util/strategyParams'
 import type { SecurityResult } from '@/api/endpoints/securities'
 
 const route = useRoute()
@@ -81,30 +89,19 @@ const presets = computed(() => strategy.value?.describe?.presets ?? [])
 
 const paramValues = ref<Record<string, string>>({})
 
+// New portfolios start from the strategy's defaults; a preset is applied
+// only when the user picks one.
+const presetName = ref('')
+
 function initParamValues() {
-  const first = presets.value[0]
-  if (first) {
-    const vals: Record<string, string> = {}
-    for (const [k, v] of Object.entries(first.parameters)) {
-      vals[k] = String(v)
-    }
-    paramValues.value = vals
-  } else {
-    const vals: Record<string, string> = {}
-    for (const p of parameters.value) {
-      vals[p.name] = p.default != null ? String(p.default) : ''
-    }
-    paramValues.value = vals
-  }
+  presetName.value = ''
+  paramValues.value = defaultValues(parameters.value)
 }
 
 function onPresetChange(e: Event) {
-  const name = (e.target as HTMLSelectElement).value
-  const preset = presets.value.find((p) => p.name === name)
-  if (!preset) return
-  for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = String(v)
-  }
+  // Start over from the defaults so nothing from the previous preset carries over.
+  presetName.value = (e.target as HTMLSelectElement).value
+  paramValues.value = presetValues(parameters.value, presets.value, presetName.value)
 }
 
 watch(parameters, initParamValues)
@@ -112,7 +109,16 @@ watch(parameters, initParamValues)
 const name = ref('')
 const inceptionDate = ref('2010-01-01')
 const benchmark = ref<SecurityResult | null>({ ticker: 'SPY', name: 'SPDR S&P 500 ETF Trust' })
-const initialValue = ref<number | null>(null)
+// v-model.number leaves an empty input as '' rather than null.
+const initialValue = ref<number | '' | null>(null)
+const initialValueSet = computed(() => initialValue.value !== null && initialValue.value !== '')
+const initialValueError = computed<string | null>(() => {
+  if (!initialValueSet.value) return null
+  const v = initialValue.value
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+    ? null
+    : 'Initial value must be more than $0. Leave it empty to use the default.'
+})
 
 const alertsEnabled = ref(true)
 const alertFrequency = ref('monthly')
@@ -126,7 +132,11 @@ const alertFrequencyOptions = [
 
 const isValid = computed(
   () =>
-    strategyShortCode.value.trim() !== '' && name.value.trim() !== '' && inceptionDate.value !== ''
+    strategyShortCode.value.trim() !== '' &&
+    name.value.trim() !== '' &&
+    inceptionDate.value !== '' &&
+    initialValueError.value === null &&
+    parameters.value.every((p) => paramError(p, paramValues.value[p.name] ?? '') === null)
 )
 
 const submitting = ref(false)
@@ -152,15 +162,7 @@ function coercedParams(): Record<string, unknown> {
   for (const p of parameters.value) {
     const raw = paramValues.value[p.name]
     if (raw == null) continue
-    if (p.type === 'int') {
-      const n = parseInt(raw, 10)
-      result[p.name] = isNaN(n) ? raw : n
-    } else if (p.type === 'float') {
-      const n = parseFloat(raw)
-      result[p.name] = isNaN(n) ? raw : n
-    } else {
-      result[p.name] = raw
-    }
+    result[p.name] = paramValue(p, raw)
   }
   return result
 }
@@ -176,7 +178,11 @@ async function onSubmit() {
       parameters: coercedParams(),
       benchmark: benchmark.value?.ticker ?? 'SPY',
       runRetention: 2,
-      ...(inceptionDate.value ? { startDate: inceptionDate.value } : {})
+      ...(inceptionDate.value ? { startDate: inceptionDate.value } : {}),
+      // Empty means the server default.
+      ...(typeof initialValue.value === 'number' && initialValue.value > 0
+        ? { initialCash: initialValue.value }
+        : {})
     })
     waitingPortfolioName.value = created.name
     if (!created.runId) throw new Error('Server did not return a runId')
@@ -190,13 +196,6 @@ async function onSubmit() {
       fe.data?.detail ?? fe.data?.title ?? JSON.stringify(fe.data) ?? fe.message ?? 'Unknown error'
     submitting.value = false
   }
-}
-
-function inputType(p: StrategyParameter): string {
-  return p.type === 'int' || p.type === 'float' ? 'number' : 'text'
-}
-function inputStep(p: StrategyParameter): string {
-  return p.type === 'float' ? 'any' : '1'
 }
 </script>
 
@@ -298,12 +297,18 @@ function inputStep(p: StrategyParameter): string {
                     id="pc-value"
                     v-model.number="initialValue"
                     class="pc-input pc-input--prefix"
+                    :class="{ 'pc-input--invalid': initialValueError }"
                     type="number"
-                    min="0"
+                    min="1"
                     step="1"
                     placeholder="100,000"
+                    :aria-invalid="initialValueError ? 'true' : undefined"
+                    :aria-describedby="initialValueError ? 'pc-value-error' : undefined"
                   />
                 </div>
+                <p v-if="initialValueError" id="pc-value-error" class="pc-field-error">
+                  {{ initialValueError }}
+                </p>
               </div>
             </div>
           </div>
@@ -312,24 +317,25 @@ function inputStep(p: StrategyParameter): string {
           <div v-if="parameters.length" class="pc-card">
             <div class="pc-card-header">
               <div class="pc-card-title">Parameters</div>
-              <select v-if="presets.length" class="pc-preset-select" @change="onPresetChange">
+              <select
+                v-if="presets.length"
+                class="pc-preset-select"
+                aria-label="Preset"
+                :value="presetName"
+                @change="onPresetChange"
+              >
+                <option value="">{{ defaultPresetLabel(presets) }}</option>
                 <option v-for="p in presets" :key="p.name" :value="p.name">{{ p.name }}</option>
               </select>
             </div>
             <div class="pc-fields">
-              <div v-for="p in parameters" :key="p.name" class="pc-field">
-                <label class="pc-label" :for="`pc-param-${p.name}`">
-                  {{ p.name.replace(/_/g, ' ') }}
-                </label>
-                <input
-                  :id="`pc-param-${p.name}`"
-                  v-model="paramValues[p.name]"
-                  class="pc-input"
-                  :type="inputType(p)"
-                  :step="inputStep(p)"
-                />
-                <span v-if="p.description" class="pc-hint">{{ p.description }}</span>
-              </div>
+              <StrategyParamField
+                v-for="p in parameters"
+                :key="p.name"
+                v-model="paramValues[p.name]!"
+                :param="p"
+                id-prefix="pc-param"
+              />
             </div>
           </div>
 
@@ -690,6 +696,19 @@ h1 {
 }
 .pc-input--prefix {
   padding-left: 20px;
+}
+
+.pc-input--invalid,
+.pc-input--invalid:focus {
+  border-color: var(--loss);
+}
+.pc-input--invalid:focus {
+  box-shadow: 0 0 0 1px var(--loss);
+}
+.pc-field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--loss);
 }
 
 .pc-error {

@@ -14,7 +14,7 @@ test.describe('Portfolio Summary', () => {
     // 5 KpiCard (.kpi) + 1 FlippableKpi (.fk-scene)
     await expect(page.locator('.d-kpis > *')).toHaveCount(6, { timeout: 5_000 })
 
-    await expect(page.locator('.chart canvas')).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.chart canvas').first()).toBeVisible({ timeout: 5_000 })
   })
 
   test('theme toggle switches page class', async ({ page }) => {

@@ -17,14 +17,14 @@ test.describe('Portfolio vs. Benchmark', () => {
   test('renders stats, rolling excess, distribution, and scatter', async ({ page }) => {
     await page.goto(`/portfolios/${DEMO_ID}/vs-benchmark`)
     await expect(page.locator('.pvb-kpis .kpi')).toHaveCount(6, { timeout: 10_000 })
-    await expect(page.locator('.rex-chart canvas')).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('.rdc-chart canvas')).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('.rsc-chart canvas')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.rex-chart canvas').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.rdc-chart canvas').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.rsc-chart canvas').first()).toBeVisible({ timeout: 10_000 })
   })
 
   test('how-to-read dialog opens and closes', async ({ page }) => {
     await page.goto(`/portfolios/${DEMO_ID}/vs-benchmark`)
-    await expect(page.locator('.rex-chart canvas')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.rex-chart canvas').first()).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: /how to read this chart/i }).first().click()
     await expect(page.locator('.p-dialog')).toBeVisible({ timeout: 5_000 })
     await page.keyboard.press('Escape')

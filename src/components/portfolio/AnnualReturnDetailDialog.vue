@@ -4,7 +4,14 @@ import Dialog from 'primevue/dialog'
 import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 import type { PerformancePoint } from '@/api/endpoints/portfolios'
-import type { AnnualReturn, MonthlyReturn } from '@/util/returns'
+import {
+  nav,
+  periodReturn,
+  selectedProfit as profitBetween,
+  type AnnualReturn,
+  type MonthlyReturn,
+  type SelectionMeasure
+} from '@/util/returns'
 import { useChartPalette } from '@/util/chart-theme'
 import { formatCurrency, formatSignedPercent } from '@/util/format'
 
@@ -14,7 +21,16 @@ const props = defineProps<{
   points: PerformancePoint[]
   monthly: MonthlyReturn[]
   benchmarkLabel: string
+  /** Returns page is filtered to a subset of securities. */
+  filtered?: boolean
+  /** Filtered: the selection's own return, or its contribution. */
+  measure?: SelectionMeasure
 }>()
+
+// When the Returns page is filtered to some securities, the "portfolio"
+// series is the selection, so labels and copy name them instead.
+const seriesName = computed(() => (props.filtered ? 'Selected' : 'Portfolio'))
+const seriesNoun = computed(() => (props.filtered ? 'the selected securities' : 'the portfolio'))
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -60,17 +76,34 @@ function fmtSignedPctFromPct(v: number): string {
   return `${sign}${v.toFixed(2)}%`
 }
 
+// The year is measured from the prior year's close (or inception), the same
+// base the annual returns list uses, so the chart ends on that row's number.
 const yearPoints = computed<PerformancePoint[]>(() => {
   if (!props.annual) return []
   const year = props.annual.year
-  return props.points.filter((pt) => parseDate(pt.date).getUTCFullYear() === year)
+  let base: PerformancePoint | null = null
+  const inYear: PerformancePoint[] = []
+  for (const pt of props.points) {
+    const y = parseDate(pt.date).getUTCFullYear()
+    if (y < year) base = pt
+    else if (y === year) inYear.push(pt)
+  }
+  return base ? [base, ...inYear] : inYear
 })
 
-const basePortfolio = computed<number | null>(() => yearPoints.value[0]?.portfolioValue ?? null)
-const baseBenchmark = computed<number | null>(() => yearPoints.value[0]?.benchmarkValue ?? null)
+const basePoint = computed<PerformancePoint | null>(() => yearPoints.value[0] ?? null)
+const basePortfolio = computed<number | null>(() => basePoint.value?.portfolioValue ?? null)
+/** Return view: what the selection was worth at the start. */
+const baseHeld = computed<number | null>(() => basePoint.value?.selectedMarketValue ?? null)
+const isReturnView = computed(() => props.filtered && props.measure !== 'contribution')
 const lastPoint = computed<PerformancePoint | null>(
   () => yearPoints.value[yearPoints.value.length - 1] ?? null
 )
+const selectedProfit = computed<number | null>(() => {
+  const a = basePoint.value
+  const b = lastPoint.value
+  return a && b ? profitBetween(a, b) : null
+})
 
 const yearMonthly = computed<MonthlyReturn[]>(() => {
   if (!props.annual) return []
@@ -99,28 +132,29 @@ const positiveMonths = computed(() => yearMonthly.value.filter((m) => m.portfoli
 const intraYearMaxDrawdown = computed<number | null>(() => {
   const pts = yearPoints.value
   if (pts.length === 0) return null
-  let peak = pts[0]!.portfolioValue
+  let peak = pts[0]!
   let maxDD = 0
   for (const p of pts) {
-    if (p.portfolioValue > peak) peak = p.portfolioValue
-    if (peak > 0) {
-      const dd = (p.portfolioValue - peak) / peak
-      if (dd < maxDD) maxDD = dd
-    }
+    if (nav(p) > nav(peak)) peak = p
+    const dd = periodReturn(peak, p)
+    if (dd < maxDD) maxDD = dd
   }
   return maxDD
 })
 
 const chartOption = computed<EChartsOption>(() => {
   const p = palette.value
-  const baseP = basePortfolio.value
-  const baseB = baseBenchmark.value
+  const base = basePoint.value
+  const baseB = base?.benchmarkValue ?? null
 
+  // Tooltip dollars: the portfolio's value, or the selection's profit so far.
   const portfolioSeries: Array<[string, number, number]> = []
   const benchmarkSeries: Array<[string, number, number]> = []
   for (const pt of yearPoints.value) {
-    const pPct = pctFromBase(pt.portfolioValue, baseP)
-    if (pPct !== null) portfolioSeries.push([pt.date, pPct, pt.portfolioValue])
+    if (base) {
+      const dollars = props.filtered ? (profitBetween(base, pt) ?? 0) : pt.portfolioValue
+      portfolioSeries.push([pt.date, periodReturn(base, pt) * 100, dollars])
+    }
     const bPct = pctFromBase(pt.benchmarkValue, baseB)
     if (bPct !== null) benchmarkSeries.push([pt.date, bPct, pt.benchmarkValue])
   }
@@ -180,7 +214,7 @@ const chartOption = computed<EChartsOption>(() => {
     },
     series: [
       {
-        name: 'Portfolio',
+        name: seriesName.value,
         type: 'line',
         showSymbol: false,
         data: portfolioSeries,
@@ -244,7 +278,7 @@ function fmtMonthLabel(m: MonthlyReturn): string {
         <h3 class="ard-section-h">Performance</h3>
         <dl>
           <div class="m-row">
-            <dt>Portfolio</dt>
+            <dt>{{ seriesName }}</dt>
             <dd class="num" :class="annual.portfolio >= 0 ? 'up' : 'down'">
               {{ formatSignedPercent(annual.portfolio) }}
             </dd>
@@ -265,11 +299,21 @@ function fmtMonthLabel(m: MonthlyReturn): string {
 
         <h3 class="ard-section-h">Window</h3>
         <dl>
-          <div v-if="basePortfolio != null" class="m-row">
-            <dt>Year start</dt>
+          <div v-if="isReturnView && baseHeld != null" class="m-row">
+            <dt>Held at start</dt>
+            <dd class="num">{{ formatCurrency(baseHeld) }}</dd>
+          </div>
+          <div v-else-if="basePortfolio != null" class="m-row">
+            <dt>{{ filtered ? 'Portfolio at start' : 'Year start' }}</dt>
             <dd class="num">{{ formatCurrency(basePortfolio) }}</dd>
           </div>
-          <div v-if="lastPoint" class="m-row">
+          <div v-if="filtered && selectedProfit != null" class="m-row">
+            <dt>Selected profit</dt>
+            <dd class="num" :class="selectedProfit >= 0 ? 'up' : 'down'">
+              {{ selectedProfit >= 0 ? '+' : '' }}{{ formatCurrency(selectedProfit) }}
+            </dd>
+          </div>
+          <div v-else-if="lastPoint" class="m-row">
             <dt>Year end</dt>
             <dd class="num">{{ formatCurrency(lastPoint.portfolioValue) }}</dd>
           </div>
@@ -305,19 +349,19 @@ function fmtMonthLabel(m: MonthlyReturn): string {
       <div class="ard-chart-wrap">
         <VChart v-if="visible" class="ard-chart" :option="chartOption" autoresize />
         <p class="ard-blurb">
-          Both lines start at 0% on the first day of the year, so the chart shows cumulative growth
-          from year-open.
+          Both lines start at 0% at the prior year's close, so the chart shows cumulative growth
+          through the year.
           <template v-if="winnerLabel === 'portfolio'">
-            The portfolio outperformed the {{ benchmarkLabel || 'benchmark' }} by
-            {{ (annual.delta * 100).toFixed(2) }} pp.
+            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} outperformed the
+            {{ benchmarkLabel || 'benchmark' }} by {{ (annual.delta * 100).toFixed(2) }} pp.
           </template>
           <template v-else-if="winnerLabel === 'benchmark'">
-            The {{ benchmarkLabel || 'benchmark' }} outperformed the portfolio by
+            The {{ benchmarkLabel || 'benchmark' }} outperformed {{ seriesNoun }} by
             {{ (Math.abs(annual.delta) * 100).toFixed(2) }} pp.
           </template>
           <template v-else-if="winnerLabel === 'tie'">
-            The portfolio and the {{ benchmarkLabel || 'benchmark' }} returned roughly the same this
-            year.
+            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} and the
+            {{ benchmarkLabel || 'benchmark' }} returned roughly the same this year.
           </template>
         </p>
       </div>

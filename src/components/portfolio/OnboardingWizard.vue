@@ -6,6 +6,14 @@ import { listStrategies } from '@/api/endpoints/strategies'
 import type { Strategy, StrategyParameter } from '@/api/endpoints/strategies'
 import { createPortfolio } from '@/api/endpoints/portfolios'
 import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
+import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
+import {
+  defaultPresetLabel,
+  defaultValues,
+  paramError,
+  paramValue,
+  presetValues
+} from '@/util/strategyParams'
 
 const router = useRouter()
 const queryClient = useQueryClient()
@@ -55,19 +63,13 @@ function strategyShortDescription(s: Strategy): string {
   return firstPara.length > 180 ? firstPara.slice(0, 177).trimEnd() + '...' : firstPara
 }
 
+// New portfolios start from the strategy's defaults; a preset is applied
+// only when the user picks one.
+const presetName = ref('')
+
 function initParamValues() {
-  const first = presets.value[0]
-  if (first) {
-    const vals: Record<string, string> = {}
-    for (const [k, v] of Object.entries(first.parameters)) vals[k] = String(v)
-    paramValues.value = vals
-    return
-  }
-  const vals: Record<string, string> = {}
-  for (const p of parameters.value) {
-    vals[p.name] = p.default != null ? String(p.default) : ''
-  }
-  paramValues.value = vals
+  presetName.value = ''
+  paramValues.value = defaultValues(parameters.value)
 }
 
 const portfolioName = ref('')
@@ -80,19 +82,9 @@ function pickStrategy(s: Strategy) {
 }
 
 function onPresetChange(e: Event) {
-  const name = (e.target as HTMLSelectElement).value
-  const preset = presets.value.find((p) => p.name === name)
-  if (!preset) return
-  for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = String(v)
-  }
-}
-
-function inputType(p: StrategyParameter): string {
-  return p.type === 'int' || p.type === 'float' ? 'number' : 'text'
-}
-function inputStep(p: StrategyParameter): string {
-  return p.type === 'float' ? 'any' : '1'
+  // Start over from the defaults so nothing from the previous preset carries over.
+  presetName.value = (e.target as HTMLSelectElement).value
+  paramValues.value = presetValues(parameters.value, presets.value, presetName.value)
 }
 
 function coercedParams(): Record<string, unknown> {
@@ -100,15 +92,7 @@ function coercedParams(): Record<string, unknown> {
   for (const p of parameters.value) {
     const raw = paramValues.value[p.name]
     if (raw == null) continue
-    if (p.type === 'int') {
-      const n = parseInt(raw, 10)
-      result[p.name] = isNaN(n) ? raw : n
-    } else if (p.type === 'float') {
-      const n = parseFloat(raw)
-      result[p.name] = isNaN(n) ? raw : n
-    } else {
-      result[p.name] = raw
-    }
+    result[p.name] = paramValue(p, raw)
   }
   return result
 }
@@ -132,7 +116,12 @@ const {
   }
 })
 
-const canSubmit = computed(() => !!selectedStrategy.value && portfolioName.value.trim() !== '')
+const canSubmit = computed(
+  () =>
+    !!selectedStrategy.value &&
+    portfolioName.value.trim() !== '' &&
+    parameters.value.every((p) => paramError(p, paramValues.value[p.name] ?? '') === null)
+)
 
 async function onCreate() {
   const s = selectedStrategy.value
@@ -296,7 +285,8 @@ const stepsMeta = [
 
             <div v-if="presets.length" class="ow-preset-row">
               <label class="ow-label" for="ow-preset">Preset</label>
-              <select id="ow-preset" class="ow-input" @change="onPresetChange">
+              <select id="ow-preset" class="ow-input" :value="presetName" @change="onPresetChange">
+                <option value="">{{ defaultPresetLabel(presets) }}</option>
                 <option v-for="p in presets" :key="p.name" :value="p.name">
                   {{ p.name }}
                 </option>
@@ -304,19 +294,13 @@ const stepsMeta = [
             </div>
 
             <div v-if="parameters.length" class="ow-params">
-              <div v-for="p in parameters" :key="p.name" class="ow-field">
-                <label class="ow-label" :for="`ow-param-${p.name}`">
-                  {{ p.name.replace(/_/g, ' ') }}
-                </label>
-                <input
-                  :id="`ow-param-${p.name}`"
-                  v-model="paramValues[p.name]"
-                  class="ow-input"
-                  :type="inputType(p)"
-                  :step="inputStep(p)"
-                />
-                <span v-if="p.description" class="ow-hint">{{ p.description }}</span>
-              </div>
+              <StrategyParamField
+                v-for="p in parameters"
+                :key="p.name"
+                v-model="paramValues[p.name]!"
+                :param="p"
+                id-prefix="ow-param"
+              />
             </div>
             <p v-else class="ow-no-params">This strategy has no configurable parameters.</p>
 

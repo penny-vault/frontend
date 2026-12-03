@@ -7,6 +7,10 @@ const props = defineProps<{
   modelValue: SecurityResult | SecurityResult[] | null
   multiple?: boolean
   placeholder?: string
+  /** id for the search input, so a <label for> can point at it. */
+  inputId?: string
+  /** Accessible name when there is no visible label. */
+  ariaLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -104,9 +108,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
   <div ref="root" class="tp">
     <div class="tp-input-wrap" @click="inputEl?.focus()">
       <!-- chips for multi mode -->
-      <span v-for="s in selected()" :key="s.ticker" class="tp-chip">
+      <span v-for="s in multiple ? selected() : []" :key="s.ticker" class="tp-chip">
         {{ s.ticker }}
-        <button type="button" class="tp-chip-x" @click.stop="remove(s.ticker)" aria-label="Remove">
+        <button
+          type="button"
+          class="tp-chip-x"
+          :aria-label="`Remove ${s.ticker}`"
+          @click.stop="remove(s.ticker)"
+        >
           <svg
             width="8"
             height="8"
@@ -128,7 +137,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
           type="button"
           class="tp-chip-x tp-clear"
           @click.stop="remove(selected()[0]!.ticker)"
-          aria-label="Clear"
+          :aria-label="`Clear ${selected()[0]!.ticker}`"
         >
           <svg
             width="8"
@@ -145,7 +154,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 
       <input
         v-if="multiple || !selected().length"
+        :id="inputId"
         ref="inputEl"
+        :aria-label="ariaLabel"
         v-model="query"
         class="tp-input"
         type="text"

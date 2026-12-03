@@ -4,6 +4,80 @@ export interface DailyPoint {
   date: string // ISO yyyy-mm-dd
   portfolioValue: number
   benchmarkValue: number
+  /**
+   * Present when the Returns page is filtered to a subset of securities:
+   * starting portfolio value plus the selected securities' cumulative
+   * profit. Returns are then that profit over the portfolio's value at the
+   * start of each period, so complementary selections add up exactly to the
+   * portfolio's return.
+   */
+  selectedValue?: number | null
+  /** Filtered: market value of the selected securities at the close. */
+  selectedMarketValue?: number | null
+  /**
+   * Filtered, return view: growth index of the selected securities held as a
+   * stand-alone investment (time-weighted). Set by withSelectedIndex; when
+   * present, returns are measured on it instead of as a contribution.
+   */
+  selectedIndex?: number | null
+}
+
+/** What a filtered page measures: the selection's own return or its contribution. */
+export type SelectionMeasure = 'return' | 'contribution'
+
+/** The value whose change is being measured: selection index, selected profit, or the portfolio. */
+export function nav(d: DailyPoint): number {
+  return d.selectedIndex ?? d.selectedValue ?? d.portfolioValue
+}
+
+/**
+ * Return from point a to point b.
+ * - Unfiltered: the ordinary V(b)/V(a) - 1.
+ * - Return view: the selection's own time-weighted return, I(b)/I(a) - 1.
+ * - Contribution view: selected profit over the whole portfolio's value at a,
+ *   so complementary selections add up to the portfolio's return.
+ */
+export function periodReturn(a: DailyPoint, b: DailyPoint): number {
+  if (a.selectedIndex != null && b.selectedIndex != null) {
+    return a.selectedIndex === 0 ? 0 : b.selectedIndex / a.selectedIndex - 1
+  }
+  if (a.portfolioValue === 0) return 0
+  return (nav(b) - nav(a)) / a.portfolioValue
+}
+
+/** Filtered: dollar profit of the selection from a to b. */
+export function selectedProfit(a: DailyPoint, b: DailyPoint): number | null {
+  if (a.selectedValue == null || b.selectedValue == null) return null
+  return b.selectedValue - a.selectedValue
+}
+
+/**
+ * Adds the selection's growth index for the return view. Each day's return
+ * is the selection's profit that day over its market value the day before,
+ * compounded; days with nothing held leave the index flat. For one security
+ * this is the same own return the by-security card shows.
+ */
+export function withSelectedIndex<T extends DailyPoint>(days: T[]): T[] {
+  let index = 1
+  return days.map((d, i) => {
+    if (d.selectedValue == null) return d
+    const prev = days[i - 1]
+    if (prev && prev.selectedValue != null) {
+      const mv = prev.selectedMarketValue ?? 0
+      if (mv > 0) index *= 1 + (d.selectedValue - prev.selectedValue) / mv
+    }
+    return { ...d, selectedIndex: index }
+  })
+}
+
+/**
+ * For a filtered series, whether the selection was held at any point in
+ * (a, b]. Selected profit only moves while a selected security is held, so
+ * an unchanged value means it was not held. Unfiltered points add nothing.
+ */
+function heldFlag(a: DailyPoint, b: DailyPoint): { held?: boolean } {
+  if (b.selectedValue == null) return {}
+  return { held: b.selectedValue !== a.selectedValue }
 }
 
 export interface MonthlyReturn {
@@ -11,6 +85,8 @@ export interface MonthlyReturn {
   month: number // 1–12
   portfolio: number
   benchmark: number
+  /** Set only when filtered: false if none of the selection was held. */
+  held?: boolean
 }
 
 export interface AnnualReturn {
@@ -18,6 +94,8 @@ export interface AnnualReturn {
   portfolio: number
   benchmark: number
   delta: number // portfolio − benchmark
+  /** Set only when filtered: false if none of the selection was held. */
+  held?: boolean
 }
 
 export interface RollingPoint {
@@ -88,8 +166,9 @@ export function toMonthly(days: DailyPoint[]): MonthlyReturn[] {
     result.push({
       year: y,
       month: m,
-      portfolio: curr.portfolioValue / prior.portfolioValue - 1,
-      benchmark: curr.benchmarkValue / prior.benchmarkValue - 1
+      portfolio: periodReturn(prior, curr),
+      benchmark: curr.benchmarkValue / prior.benchmarkValue - 1,
+      ...heldFlag(prior, curr)
     })
   }
   return result
@@ -109,19 +188,23 @@ export function toAnnual(days: DailyPoint[]): AnnualReturn[] {
   }
   const years = Array.from(lastByYear.keys()).sort((a, b) => a - b)
   const result: AnnualReturn[] = []
-  let priorPortfolio = inception.portfolioValue
-  let priorBenchmark = inception.benchmarkValue
+  let prior = inception
   for (let i = 0; i < years.length; i++) {
     const year = years[i]!
     const last = lastByYear.get(year)!
     // Skip a year that contains only the inception sample itself — there's
     // no measurable return yet.
     if (i === 0 && last.date === inception.date) continue
-    const portfolio = last.portfolioValue / priorPortfolio - 1
-    const benchmark = last.benchmarkValue / priorBenchmark - 1
-    result.push({ year, portfolio, benchmark, delta: portfolio - benchmark })
-    priorPortfolio = last.portfolioValue
-    priorBenchmark = last.benchmarkValue
+    const portfolio = periodReturn(prior, last)
+    const benchmark = last.benchmarkValue / prior.benchmarkValue - 1
+    result.push({
+      year,
+      portfolio,
+      benchmark,
+      delta: portfolio - benchmark,
+      ...heldFlag(prior, last)
+    })
+    prior = last
   }
   return result
 }
@@ -172,18 +255,66 @@ export function rollingExcess(
   return result
 }
 
+// Drawdown is the return from the running peak (of nav) to each day, so a
+// filtered drawdown is the selected securities' loss from their high point
+// as a share of the portfolio's value at that peak.
 export function toDrawdownSeries(days: DailyPoint[]): DrawdownPoint[] {
   if (days.length === 0) return []
-  let pPeak = days[0]!.portfolioValue
+  let pPeak = days[0]!
   let bPeak = days[0]!.benchmarkValue
   const result: DrawdownPoint[] = []
   for (const d of days) {
-    if (d.portfolioValue > pPeak) pPeak = d.portfolioValue
+    if (nav(d) > nav(pPeak)) pPeak = d
     if (d.benchmarkValue > bPeak) bPeak = d.benchmarkValue
     result.push({
       date: d.date,
-      portfolio: pPeak === 0 ? 0 : d.portfolioValue / pPeak - 1,
+      portfolio: periodReturn(pPeak, d),
       benchmark: bPeak === 0 ? 0 : d.benchmarkValue / bPeak - 1
+    })
+  }
+  return result
+}
+
+// Month boundaries as (start, end) point pairs, matching toMonthly's rows.
+function monthSpans(days: DailyPoint[]): { prior: DailyPoint; curr: DailyPoint; key: string }[] {
+  if (days.length < 2) return []
+  const inception = days[0]!
+  const eom = new Map<string, DailyPoint>()
+  for (const d of days) eom.set(d.date.slice(0, 7), d)
+  const keys = Array.from(eom.keys()).sort()
+  const out: { prior: DailyPoint; curr: DailyPoint; key: string }[] = []
+  for (let i = 0; i < keys.length; i++) {
+    const curr = eom.get(keys[i]!)!
+    const prior = i === 0 ? inception : eom.get(keys[i - 1]!)!
+    if (i === 0 && curr.date === inception.date) continue
+    out.push({ prior, curr, key: keys[i]! })
+  }
+  return out
+}
+
+/**
+ * Return over trailing windows ending at each month-end, measured directly
+ * between the window's start and end points. Annualized (equal to
+ * compounding the monthly returns), except in the contribution view, where it
+ * stays cumulative: a share of the portfolio's return cannot be annualized
+ * and still add up.
+ */
+export function rollingReturns(days: DailyPoint[], windowMonths: number): RollingPoint[] {
+  const spans = monthSpans(days)
+  if (spans.length < windowMonths) return []
+  const years = windowMonths / 12
+  const result: RollingPoint[] = []
+  for (let i = windowMonths - 1; i < spans.length; i++) {
+    const a = spans[i - windowMonths + 1]!.prior
+    const b = spans[i]!.curr
+    const cumulative = periodReturn(a, b)
+    // Only a contribution stays cumulative; a return annualizes as usual.
+    const filtered = b.selectedValue != null && b.selectedIndex == null
+    const bench = b.benchmarkValue / a.benchmarkValue - 1
+    result.push({
+      date: `${spans[i]!.key}-01`,
+      portfolio: filtered ? cumulative : (1 + cumulative) ** (1 / years) - 1,
+      benchmark: filtered ? bench : (1 + bench) ** (1 / years) - 1
     })
   }
   return result
@@ -205,12 +336,20 @@ export function returnStats(monthly: MonthlyReturn[], annual: AnnualReturn[]): R
     }
   }
 
+  // When filtered, months and years in which none of the selection was held
+  // are left out: they would show as 0% and break streaks. A gap in holding
+  // ends a streak.
+  const heldMonths = monthly.filter((m) => m.held !== false)
   let positive = 0
   let currentStreak = 0
   let longestStreak = 0
-  let bestMonth = monthly[0]!
-  let worstMonth = monthly[0]!
+  let bestMonth: MonthlyReturn | null = null
+  let worstMonth: MonthlyReturn | null = null
   for (const m of monthly) {
+    if (m.held === false) {
+      currentStreak = 0
+      continue
+    }
     if (m.portfolio > 0) {
       positive++
       currentStreak++
@@ -218,13 +357,14 @@ export function returnStats(monthly: MonthlyReturn[], annual: AnnualReturn[]): R
     } else {
       currentStreak = 0
     }
-    if (m.portfolio > bestMonth.portfolio) bestMonth = m
-    if (m.portfolio < worstMonth.portfolio) worstMonth = m
+    if (!bestMonth || m.portfolio > bestMonth.portfolio) bestMonth = m
+    if (!worstMonth || m.portfolio < worstMonth.portfolio) worstMonth = m
   }
 
   let bestYear: AnnualReturn | null = null
   let worstYear: AnnualReturn | null = null
   for (const a of annual) {
+    if (a.held === false) continue
     if (!bestYear || a.portfolio > bestYear.portfolio) bestYear = a
     if (!worstYear || a.portfolio < worstYear.portfolio) worstYear = a
   }
@@ -255,16 +395,16 @@ export function returnStats(monthly: MonthlyReturn[], annual: AnnualReturn[]): R
   const informationRatio = trackingError === 0 ? 0 : activeReturn / trackingError
 
   return {
-    pctPositiveMonths: positive / monthly.length,
+    pctPositiveMonths: heldMonths.length ? positive / heldMonths.length : 0,
     longestPositiveStreak: longestStreak,
     bestYear: bestYear ? { year: bestYear.year, return: bestYear.portfolio } : null,
     worstYear: worstYear ? { year: worstYear.year, return: worstYear.portfolio } : null,
-    bestMonth: { year: bestMonth.year, month: bestMonth.month, return: bestMonth.portfolio },
-    worstMonth: {
-      year: worstMonth.year,
-      month: worstMonth.month,
-      return: worstMonth.portfolio
-    },
+    bestMonth: bestMonth
+      ? { year: bestMonth.year, month: bestMonth.month, return: bestMonth.portfolio }
+      : null,
+    worstMonth: worstMonth
+      ? { year: worstMonth.year, month: worstMonth.month, return: worstMonth.portfolio }
+      : null,
     trackingError,
     informationRatio,
     activeReturn,
