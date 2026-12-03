@@ -1252,9 +1252,34 @@ export const strategyListFixture: Strategy[] = [
         { name: 'top_n', type: 'int', default: 3, description: 'Number of top assets to hold' },
         {
           name: 'rebalance_threshold',
-          type: 'float',
-          default: 0.05,
+          type: 'float64',
+          default: '0.05',
           description: 'Minimum drift before rebalancing'
+        },
+        {
+          name: 'risk-on',
+          type: 'universe.Universe',
+          default: 'VTI,VEA,VWO',
+          description: 'Assets ranked by momentum when the market is in an uptrend'
+        },
+        {
+          name: 'cash-ticker',
+          type: 'asset.Asset',
+          default: 'BIL',
+          description: 'Held when no risk-on asset has positive momentum'
+        },
+        {
+          name: 'period',
+          type: 'string',
+          default: 'Monthly',
+          description: 'Rebalancing frequency',
+          choices: ['Weekly', 'Monthly']
+        },
+        {
+          name: 'trend-filter',
+          type: 'bool',
+          default: 'true',
+          description: 'Move to cash when the benchmark is below its 10-month average'
         }
       ],
       presets: [
@@ -1262,6 +1287,43 @@ export const strategyListFixture: Strategy[] = [
         { name: 'aggressive', parameters: { lookback: 6, top_n: 5, rebalance_threshold: 0.02 } }
       ],
       schedule: '0 16 * * 1-5',
+      benchmark: 'SPY'
+    }
+  },
+  {
+    shortCode: 'bnh',
+    repoOwner: 'penny-vault',
+    repoName: 'buy-and-hold',
+    cloneUrl: 'https://github.com/penny-vault/buy-and-hold',
+    isOfficial: true,
+    description: 'Hold a fixed mix of funds and rebalance once a year.',
+    categories: ['passive'],
+    stars: 54,
+    installState: 'ready',
+    installedVer: 'v1.0.1',
+    installedAt: '2026-07-14T00:00:00Z',
+    cagr: 0.0874,
+    sharpe: 0.71,
+    maxDrawDown: -0.3372,
+    describe: {
+      shortCode: 'bnh',
+      name: 'Buy and Hold',
+      description:
+        'Allocates to a fixed set of funds and rebalances back to the target weights each December.',
+      parameters: [
+        {
+          name: 'holdings',
+          type: 'portfolio.TargetWeights',
+          default: 'SPY:1.0',
+          description: 'Weights below 100% leave the rest in cash.'
+        }
+      ],
+      presets: [
+        { name: 'SP500', parameters: { holdings: 'SPY:1.0' } },
+        { name: 'SixtyForty', parameters: { holdings: 'SPY:0.6,IEF:0.4' } },
+        { name: 'ThreeFund', parameters: { holdings: 'VTI:0.6,VXUS:0.3,BND:0.1' } }
+      ],
+      schedule: '@monthend',
       benchmark: 'SPY'
     }
   },

@@ -8,9 +8,12 @@ export type StrategyInstallState = 'pending' | 'installing' | 'ready' | 'failed'
 
 export interface StrategyParameter {
   name: string
+  /** pvbt's Go type name: int, float64, bool, string, asset.Asset, universe.Universe, portfolio.TargetWeights. */
   type: string
   default?: unknown
   description?: string | null
+  /** Allowed values, from pvbt's `choices` tag (pending in pvbt and pv-api). */
+  choices?: string[] | null
 }
 
 export interface StrategyPreset {

@@ -8,6 +8,8 @@ import { createPortfolio } from '@/api/endpoints/portfolios'
 import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import TickerPicker from '@/components/ui/TickerPicker.vue'
+import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
+import { paramError, paramText, paramValue } from '@/util/strategyParams'
 import type { SecurityResult } from '@/api/endpoints/securities'
 
 const route = useRoute()
@@ -82,20 +84,12 @@ const presets = computed(() => strategy.value?.describe?.presets ?? [])
 const paramValues = ref<Record<string, string>>({})
 
 function initParamValues() {
-  const first = presets.value[0]
-  if (first) {
-    const vals: Record<string, string> = {}
-    for (const [k, v] of Object.entries(first.parameters)) {
-      vals[k] = String(v)
-    }
-    paramValues.value = vals
-  } else {
-    const vals: Record<string, string> = {}
-    for (const p of parameters.value) {
-      vals[p.name] = p.default != null ? String(p.default) : ''
-    }
-    paramValues.value = vals
-  }
+  // Defaults first, then the first preset on top: a preset may set only some
+  // parameters.
+  const vals: Record<string, string> = {}
+  for (const p of parameters.value) vals[p.name] = paramText(p.default)
+  for (const [k, v] of Object.entries(presets.value[0]?.parameters ?? {})) vals[k] = paramText(v)
+  paramValues.value = vals
 }
 
 function onPresetChange(e: Event) {
@@ -103,7 +97,7 @@ function onPresetChange(e: Event) {
   const preset = presets.value.find((p) => p.name === name)
   if (!preset) return
   for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = String(v)
+    paramValues.value[k] = paramText(v)
   }
 }
 
@@ -138,7 +132,8 @@ const isValid = computed(
     strategyShortCode.value.trim() !== '' &&
     name.value.trim() !== '' &&
     inceptionDate.value !== '' &&
-    initialValueError.value === null
+    initialValueError.value === null &&
+    parameters.value.every((p) => paramError(p, paramValues.value[p.name] ?? '') === null)
 )
 
 const submitting = ref(false)
@@ -164,15 +159,7 @@ function coercedParams(): Record<string, unknown> {
   for (const p of parameters.value) {
     const raw = paramValues.value[p.name]
     if (raw == null) continue
-    if (p.type === 'int') {
-      const n = parseInt(raw, 10)
-      result[p.name] = isNaN(n) ? raw : n
-    } else if (p.type === 'float') {
-      const n = parseFloat(raw)
-      result[p.name] = isNaN(n) ? raw : n
-    } else {
-      result[p.name] = raw
-    }
+    result[p.name] = paramValue(p, raw)
   }
   return result
 }
@@ -208,12 +195,6 @@ async function onSubmit() {
   }
 }
 
-function inputType(p: StrategyParameter): string {
-  return p.type === 'int' || p.type === 'float' ? 'number' : 'text'
-}
-function inputStep(p: StrategyParameter): string {
-  return p.type === 'float' ? 'any' : '1'
-}
 </script>
 
 <template>
@@ -339,19 +320,13 @@ function inputStep(p: StrategyParameter): string {
               </select>
             </div>
             <div class="pc-fields">
-              <div v-for="p in parameters" :key="p.name" class="pc-field">
-                <label class="pc-label" :for="`pc-param-${p.name}`">
-                  {{ p.name.replace(/_/g, ' ') }}
-                </label>
-                <input
-                  :id="`pc-param-${p.name}`"
-                  v-model="paramValues[p.name]"
-                  class="pc-input"
-                  :type="inputType(p)"
-                  :step="inputStep(p)"
-                />
-                <span v-if="p.description" class="pc-hint">{{ p.description }}</span>
-              </div>
+              <StrategyParamField
+                v-for="p in parameters"
+                :key="p.name"
+                v-model="paramValues[p.name]!"
+                :param="p"
+                id-prefix="pc-param"
+              />
             </div>
           </div>
 

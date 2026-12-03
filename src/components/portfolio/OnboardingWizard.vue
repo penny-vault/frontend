@@ -6,6 +6,8 @@ import { listStrategies } from '@/api/endpoints/strategies'
 import type { Strategy, StrategyParameter } from '@/api/endpoints/strategies'
 import { createPortfolio } from '@/api/endpoints/portfolios'
 import { usePortfolioRunProgress } from '@/composables/usePortfolioRunProgress'
+import StrategyParamField from '@/components/portfolio/StrategyParamField.vue'
+import { paramError, paramText, paramValue } from '@/util/strategyParams'
 
 const router = useRouter()
 const queryClient = useQueryClient()
@@ -56,17 +58,11 @@ function strategyShortDescription(s: Strategy): string {
 }
 
 function initParamValues() {
-  const first = presets.value[0]
-  if (first) {
-    const vals: Record<string, string> = {}
-    for (const [k, v] of Object.entries(first.parameters)) vals[k] = String(v)
-    paramValues.value = vals
-    return
-  }
+  // Defaults first, then the first preset on top: a preset may set only some
+  // parameters.
   const vals: Record<string, string> = {}
-  for (const p of parameters.value) {
-    vals[p.name] = p.default != null ? String(p.default) : ''
-  }
+  for (const p of parameters.value) vals[p.name] = paramText(p.default)
+  for (const [k, v] of Object.entries(presets.value[0]?.parameters ?? {})) vals[k] = paramText(v)
   paramValues.value = vals
 }
 
@@ -84,15 +80,8 @@ function onPresetChange(e: Event) {
   const preset = presets.value.find((p) => p.name === name)
   if (!preset) return
   for (const [k, v] of Object.entries(preset.parameters)) {
-    paramValues.value[k] = String(v)
+    paramValues.value[k] = paramText(v)
   }
-}
-
-function inputType(p: StrategyParameter): string {
-  return p.type === 'int' || p.type === 'float' ? 'number' : 'text'
-}
-function inputStep(p: StrategyParameter): string {
-  return p.type === 'float' ? 'any' : '1'
 }
 
 function coercedParams(): Record<string, unknown> {
@@ -100,15 +89,7 @@ function coercedParams(): Record<string, unknown> {
   for (const p of parameters.value) {
     const raw = paramValues.value[p.name]
     if (raw == null) continue
-    if (p.type === 'int') {
-      const n = parseInt(raw, 10)
-      result[p.name] = isNaN(n) ? raw : n
-    } else if (p.type === 'float') {
-      const n = parseFloat(raw)
-      result[p.name] = isNaN(n) ? raw : n
-    } else {
-      result[p.name] = raw
-    }
+    result[p.name] = paramValue(p, raw)
   }
   return result
 }
@@ -132,7 +113,12 @@ const {
   }
 })
 
-const canSubmit = computed(() => !!selectedStrategy.value && portfolioName.value.trim() !== '')
+const canSubmit = computed(
+  () =>
+    !!selectedStrategy.value &&
+    portfolioName.value.trim() !== '' &&
+    parameters.value.every((p) => paramError(p, paramValues.value[p.name] ?? '') === null)
+)
 
 async function onCreate() {
   const s = selectedStrategy.value
@@ -304,19 +290,13 @@ const stepsMeta = [
             </div>
 
             <div v-if="parameters.length" class="ow-params">
-              <div v-for="p in parameters" :key="p.name" class="ow-field">
-                <label class="ow-label" :for="`ow-param-${p.name}`">
-                  {{ p.name.replace(/_/g, ' ') }}
-                </label>
-                <input
-                  :id="`ow-param-${p.name}`"
-                  v-model="paramValues[p.name]"
-                  class="ow-input"
-                  :type="inputType(p)"
-                  :step="inputStep(p)"
-                />
-                <span v-if="p.description" class="ow-hint">{{ p.description }}</span>
-              </div>
+              <StrategyParamField
+                v-for="p in parameters"
+                :key="p.name"
+                v-model="paramValues[p.name]!"
+                :param="p"
+                id-prefix="ow-param"
+              />
             </div>
             <p v-else class="ow-no-params">This strategy has no configurable parameters.</p>
 
