@@ -7,18 +7,8 @@ export type PortfolioSummary = components['schemas']['PortfolioSummary']
 export type Drawdown = components['schemas']['Drawdown']
 export type PortfolioStatistic = components['schemas']['PortfolioStatistic']
 export type TrailingReturnRow = components['schemas']['TrailingReturnRow']
-// selectedValue and selectedMarketValue are hand-added until pv-api publishes
-// them (see the securities filter on /performance); drop the extension after
-// `npm run types:generate`.
-export type PerformancePoint = components['schemas']['PerformancePoint'] & {
-  /** Starting portfolio value plus the selected securities' cumulative profit. */
-  selectedValue?: number | null
-  /** Market value of the selected securities at the close. */
-  selectedMarketValue?: number | null
-}
-export type PortfolioPerformance = Omit<components['schemas']['PortfolioPerformance'], 'points'> & {
-  points: PerformancePoint[]
-}
+export type PerformancePoint = components['schemas']['PerformancePoint']
+export type PortfolioPerformance = components['schemas']['PortfolioPerformance']
 export type Holding = components['schemas']['Holding']
 export type HoldingsResponse = components['schemas']['HoldingsResponse']
 export type HistoricalHolding = components['schemas']['HistoricalHolding']
@@ -116,8 +106,9 @@ export interface GetDrawdownsParams {
    * With securities: 'return' (default) finds drawdowns of the selection held
    * on its own; 'contribution' finds drops in its share of the portfolio.
    */
-  measure?: 'return' | 'contribution'
+  measure?: DrawdownMeasure
 }
+export type DrawdownMeasure = components['schemas']['DrawdownMeasure']
 
 export function getPortfolioDrawdowns(
   slug: string,
@@ -158,7 +149,6 @@ export function getPortfolioTrailingReturns(
 export interface GetPerformanceParams {
   from?: string
   to?: string
-  resolution?: 'daily' | 'weekly' | 'monthly'
   /**
    * Security ids from getPortfolioSecurities. When set, each point also has
    * selectedValue and selectedMarketValue for these securities. Empty or
@@ -180,24 +170,8 @@ export function getPortfolioPerformance(
   })
 }
 
-// Hand-written until pv-api publishes GET /portfolios/{slug}/securities in
-// openapi.yaml; switch to components['schemas'] after `npm run types:generate`.
-export interface PortfolioSecurity {
-  /** Composite FIGI, or "$CASH" for the cash bucket. */
-  id: string
-  ticker: string
-  figi?: string | null
-  holdingDays: number
-  avgWeightHeld: number
-  firstHeld: string
-  lastHeld: string
-}
-
-export interface PortfolioSecuritiesResponse {
-  portfolioSlug: string
-  asOf: string
-  securities: PortfolioSecurity[]
-}
+export type PortfolioSecurity = components['schemas']['PortfolioSecurity']
+export type PortfolioSecuritiesResponse = components['schemas']['PortfolioSecuritiesResponse']
 
 export function getPortfolioSecurities(
   slug: string
@@ -242,21 +216,9 @@ export function getPortfolioTransactions(
   })
 }
 
-// holdingReturn is hand-added until pv-api publishes it; drop the extensions
-// after `npm run types:generate`.
-export type HoldingsImpactItem = components['schemas']['HoldingsImpactItem'] & {
-  /** The security's own time-weighted return over the days it was held in the period. */
-  holdingReturn?: number | null
-}
-export type HoldingsImpactPeriod = Omit<components['schemas']['HoldingsImpactPeriod'], 'items'> & {
-  items: HoldingsImpactItem[]
-}
-export type HoldingsImpactResponse = Omit<
-  components['schemas']['HoldingsImpactResponse'],
-  'periods'
-> & {
-  periods: HoldingsImpactPeriod[]
-}
+export type HoldingsImpactItem = components['schemas']['HoldingsImpactItem']
+export type HoldingsImpactPeriod = components['schemas']['HoldingsImpactPeriod']
+export type HoldingsImpactResponse = components['schemas']['HoldingsImpactResponse']
 export type HoldingsImpactRest = components['schemas']['HoldingsImpactRest']
 export type HoldingsImpactPeriodKey = HoldingsImpactPeriod['period']
 

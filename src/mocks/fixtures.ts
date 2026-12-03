@@ -12,7 +12,6 @@ import type {
   HoldingsHistoryResponse,
   PredictionResponse,
   TransactionsResponse,
-  HoldingsImpactResponse,
   PortfolioFactorAnalysis,
   FactorPeriod,
   FactorPeriodKey,
@@ -90,7 +89,6 @@ function buildPerformance(slug: string): PortfolioPerformance {
     portfolioSlug: slug,
     from: points[0]!.date,
     to: points[points.length - 1]!.date,
-    resolution: 'daily',
     points
   }
 }
@@ -725,119 +723,10 @@ export const transactionsMap: Record<string, TransactionsResponse> = {
   [PORTFOLIO_SLUG_3]: transactionsFixture3
 }
 
-// Holdings impact — mock. Numbers are hand-picked to tell a plausible
-// concentration story (NVDA + TSLA punching above weight, BND a small
-// drag, VTI the workhorse).
-const holdingsImpactFixture1: HoldingsImpactResponse = {
-  portfolioSlug: PORTFOLIO_SLUG_1,
-  asOf: '2026-04-14',
-  currency: 'USD',
-  periods: [
-    {
-      period: 'inception',
-      label: 'Since inception',
-      startDate: '2015-01-02',
-      endDate: '2026-04-14',
-      years: 11.28,
-      cumulativeReturn: 2.37,
-      annualizedReturn: 0.1147,
-      items: [
-        { ticker: 'VTI', contribution: 0.45, avgWeight: 0.28, holdingDays: 4120 },
-        { ticker: 'QQQ', contribution: 0.32, avgWeight: 0.18, holdingDays: 3890 },
-        { ticker: 'NVDA', contribution: 0.3, avgWeight: 0.04, holdingDays: 2640 },
-        { ticker: 'AAPL', contribution: 0.24, avgWeight: 0.07, holdingDays: 3900 },
-        { ticker: 'MSFT', contribution: 0.2, avgWeight: 0.06, holdingDays: 3900 },
-        { ticker: 'TSLA', contribution: 0.16, avgWeight: 0.03, holdingDays: 2100 },
-        { ticker: 'GOOGL', contribution: 0.13, avgWeight: 0.05, holdingDays: 3900 },
-        { ticker: 'AMZN', contribution: 0.12, avgWeight: 0.05, holdingDays: 3900 },
-        { ticker: 'META', contribution: 0.09, avgWeight: 0.03, holdingDays: 3200 },
-        { ticker: 'VEA', contribution: 0.08, avgWeight: 0.12, holdingDays: 4120 },
-        { ticker: 'COST', contribution: 0.06, avgWeight: 0.03, holdingDays: 3500 },
-        { ticker: 'UNH', contribution: 0.05, avgWeight: 0.03, holdingDays: 3200 },
-        { ticker: 'JPM', contribution: 0.04, avgWeight: 0.03, holdingDays: 3100 },
-        { ticker: 'JNJ', contribution: 0.02, avgWeight: 0.03, holdingDays: 4000 },
-        { ticker: 'BND', contribution: -0.03, avgWeight: 0.08, holdingDays: 4120 }
-      ],
-      rest: { count: 14, contribution: 0.14 }
-    },
-    {
-      period: '5y',
-      label: 'Last 5 years',
-      startDate: '2021-04-14',
-      endDate: '2026-04-14',
-      years: 5,
-      cumulativeReturn: 0.82,
-      annualizedReturn: 0.1274,
-      items: [
-        { ticker: 'VTI', contribution: 0.2, avgWeight: 0.28, holdingDays: 1825 },
-        { ticker: 'QQQ', contribution: 0.15, avgWeight: 0.19, holdingDays: 1825 },
-        { ticker: 'NVDA', contribution: 0.14, avgWeight: 0.05, holdingDays: 1825 },
-        { ticker: 'MSFT', contribution: 0.1, avgWeight: 0.06, holdingDays: 1825 },
-        { ticker: 'AAPL', contribution: 0.08, avgWeight: 0.07, holdingDays: 1825 },
-        { ticker: 'META', contribution: 0.05, avgWeight: 0.03, holdingDays: 1620 },
-        { ticker: 'GOOGL', contribution: 0.04, avgWeight: 0.05, holdingDays: 1825 },
-        { ticker: 'AMZN', contribution: 0.03, avgWeight: 0.04, holdingDays: 1825 },
-        { ticker: 'TSLA', contribution: 0.03, avgWeight: 0.03, holdingDays: 1825 },
-        { ticker: 'VEA', contribution: 0.01, avgWeight: 0.11, holdingDays: 1825 },
-        { ticker: 'BND', contribution: -0.02, avgWeight: 0.08, holdingDays: 1825 }
-      ],
-      rest: { count: 9, contribution: 0.01 }
-    },
-    {
-      period: '3y',
-      label: 'Last 3 years',
-      startDate: '2023-04-14',
-      endDate: '2026-04-14',
-      years: 3,
-      cumulativeReturn: 0.362,
-      annualizedReturn: 0.1083,
-      items: [
-        { ticker: 'NVDA', contribution: 0.1, avgWeight: 0.05, holdingDays: 1095 },
-        { ticker: 'VTI', contribution: 0.08, avgWeight: 0.28, holdingDays: 1095 },
-        { ticker: 'QQQ', contribution: 0.07, avgWeight: 0.19, holdingDays: 1095 },
-        { ticker: 'MSFT', contribution: 0.04, avgWeight: 0.06, holdingDays: 1095 },
-        { ticker: 'META', contribution: 0.04, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'AAPL', contribution: 0.03, avgWeight: 0.07, holdingDays: 1095 },
-        { ticker: 'GOOGL', contribution: 0.02, avgWeight: 0.05, holdingDays: 1095 },
-        { ticker: 'AMZN', contribution: 0.02, avgWeight: 0.04, holdingDays: 1095 },
-        { ticker: 'COST', contribution: 0.01, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'VEA', contribution: 0.01, avgWeight: 0.11, holdingDays: 1095 },
-        { ticker: 'TSLA', contribution: -0.01, avgWeight: 0.03, holdingDays: 1095 },
-        { ticker: 'BND', contribution: -0.02, avgWeight: 0.08, holdingDays: 1095 }
-      ],
-      rest: { count: 8, contribution: 0.022 }
-    },
-    {
-      period: '1y',
-      label: 'Last 12 months',
-      startDate: '2025-04-14',
-      endDate: '2026-04-14',
-      years: 1,
-      cumulativeReturn: 0.1832,
-      annualizedReturn: 0.1832,
-      items: [
-        { ticker: 'NVDA', contribution: 0.058, avgWeight: 0.05, holdingDays: 365 },
-        { ticker: 'VTI', contribution: 0.04, avgWeight: 0.28, holdingDays: 365 },
-        { ticker: 'QQQ', contribution: 0.03, avgWeight: 0.19, holdingDays: 365 },
-        { ticker: 'MSFT', contribution: 0.025, avgWeight: 0.06, holdingDays: 365 },
-        { ticker: 'META', contribution: 0.02, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'AAPL', contribution: 0.018, avgWeight: 0.07, holdingDays: 365 },
-        { ticker: 'GOOGL', contribution: 0.012, avgWeight: 0.05, holdingDays: 365 },
-        { ticker: 'COST', contribution: 0.008, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'AMZN', contribution: 0.005, avgWeight: 0.04, holdingDays: 365 },
-        { ticker: 'TSLA', contribution: -0.005, avgWeight: 0.03, holdingDays: 365 },
-        { ticker: 'UNH', contribution: -0.012, avgWeight: 0.03, holdingDays: 365 }
-      ],
-      rest: { count: 9, contribution: 0.004 }
-    }
-  ]
-}
-
-export const holdingsImpactMap: Record<string, HoldingsImpactResponse> = {
-  [PORTFOLIO_SLUG_1]: holdingsImpactFixture1,
-  [PORTFOLIO_SLUG_2]: { ...holdingsImpactFixture1, portfolioSlug: PORTFOLIO_SLUG_2 },
-  [PORTFOLIO_SLUG_3]: { ...holdingsImpactFixture1, portfolioSlug: PORTFOLIO_SLUG_3 }
-}
+// Portfolios that have holdings-impact data. The figures themselves are
+// computed in securityContribution.ts from the same per-security profit as
+// the filtered /performance series.
+export const holdingsImpactSlugs = new Set([PORTFOLIO_SLUG_1, PORTFOLIO_SLUG_2, PORTFOLIO_SLUG_3])
 
 // Factor analysis — mock. Story: a growth/momentum-tilted portfolio,
 // underweight value and low-vol, slightly small-cap biased, positive

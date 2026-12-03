@@ -210,7 +210,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Drawdown list ordered by depth (deepest first) */
+        /**
+         * Drawdown list ordered by depth (deepest first)
+         * @description Drawdowns of the portfolio, or of the selected securities when
+         *     `securities` is set.
+         */
         get: operations["getPortfolioDrawdowns"];
         put?: never;
         post?: never;
@@ -331,6 +335,32 @@ export interface paths {
         };
         /** Per-ticker contribution to portfolio return across canonical periods. */
         get: operations["getPortfolioHoldingsImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolios/{slug}/securities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every security the portfolio has held
+         * @description Lists every security that appears in the portfolio's daily positions
+         *     on any day, plus the `$CASH` bucket. Ordered by holdingDays
+         *     (descending), then avgWeightHeld (descending), then ticker. The full
+         *     list is returned. Each `id` is the value accepted by the `securities`
+         *     filter on `/performance` and `/drawdowns`. Per-period figures are at
+         *     `/portfolios/{slug}/holdings-impact`. Responds 404 when the snapshot
+         *     has no daily positions.
+         */
+        get: operations["getPortfolioSecurities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -547,6 +577,11 @@ export interface components {
              * @default 2
              */
             runRetention: number;
+            /**
+             * Format: double
+             * @description Starting cash for the backtest. Null means the strategy default.
+             */
+            initialCash?: number | null;
             /** Format: date-time */
             lastRunAt?: string | null;
             lastError?: string | null;
@@ -630,6 +665,11 @@ export interface components {
             /** Format: double */
             taxCostRatio?: number | null;
         };
+        /**
+         * @default return
+         * @enum {string}
+         */
+        DrawdownMeasure: "return" | "contribution";
         Drawdown: {
             /**
              * Format: date
@@ -767,8 +807,6 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
-            /** @enum {string} */
-            resolution?: "daily" | "weekly" | "monthly";
             points: components["schemas"]["PerformancePoint"][];
         };
         PerformancePoint: {
@@ -786,6 +824,16 @@ export interface components {
              * @description Annualized risk-free rate at this date (e.g. 3-month T-Bill). Optional.
              */
             riskFreeRate?: number;
+            /**
+             * Format: double
+             * @description Portfolio starting value plus the cumulative profit of the selected securities. The change between two dates divided by portfolioValue on the first is their contribution to portfolio return. Present only when `securities` is set.
+             */
+            selectedValue?: number | null;
+            /**
+             * Format: double
+             * @description Market value of the selected securities at the close. Each day's change in selectedValue divided by the prior day's selectedMarketValue is their own return for that day (0 when the prior value is not positive). Present only when `securities` is set.
+             */
+            selectedMarketValue?: number | null;
         };
         Transaction: {
             /**
@@ -910,7 +958,10 @@ export interface components {
             /** @enum {string} */
             period: "inception" | "5y" | "3y" | "1y" | "ytd";
             label: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The close the period is measured from. For ytd, the last day of the prior calendar year; for 1y/3y/5y, the last day on or before the end date minus N years; otherwise the first day with positive equity.
+             */
             startDate: string;
             /** Format: date */
             endDate: string;
@@ -923,12 +974,46 @@ export interface components {
             items: components["schemas"]["HoldingsImpactItem"][];
             rest: components["schemas"]["HoldingsImpactRest"];
         };
+        PortfolioSecuritiesResponse: {
+            portfolioSlug: string;
+            /** Format: date */
+            asOf: string;
+            securities: components["schemas"]["PortfolioSecurity"][];
+        };
+        PortfolioSecurity: {
+            /** @description Composite FIGI, or "$CASH" for the cash bucket. This is the value to pass in the `securities` filter. */
+            id: string;
+            ticker: string;
+            figi?: string | null;
+            /**
+             * Format: int64
+             * @description Days with non-zero market value or quantity.
+             */
+            holdingDays: number;
+            /**
+             * Format: double
+             * @description Mean of market value / portfolio equity over the days the security was held (days with positive equity only).
+             */
+            avgWeightHeld: number;
+            /** Format: date */
+            firstHeld: string;
+            /** Format: date */
+            lastHeld: string;
+        };
         HoldingsImpactItem: {
             ticker: string;
             /** @description Composite FIGI. Empty string for synthetic tickers like $CASH. */
             figi?: string | null;
-            /** Format: double */
+            /**
+             * Format: double
+             * @description The security's profit over the period divided by portfolio value at startDate.
+             */
             contribution: number;
+            /**
+             * Format: double
+             * @description The security's own time-weighted return over the period, counting only days that start with a positive market value.
+             */
+            holdingReturn: number;
             /** Format: double */
             avgWeight: number;
             /** Format: int64 */
@@ -987,6 +1072,11 @@ export interface components {
              * @default 2
              */
             runRetention: number;
+            /**
+             * Format: double
+             * @description Starting cash for the backtest; must be greater than 0. Omit to use the strategy default. Cannot be changed after creation.
+             */
+            initialCash?: number;
         };
         /**
          * @description PATCH body. Only `name`, `startDate`, `endDate`, and `runRetention` are mutable.
@@ -1254,6 +1344,8 @@ export interface components {
     parameters: {
         /** @description Portfolio slug, e.g. `adm-aggressive-gm59`. */
         PortfolioSlug: string;
+        /** @description Comma-separated security ids (composite FIGI, or "$CASH") from `/portfolios/{slug}/securities`. On `/performance`, adds selectedValue (starting value plus the selected securities' cumulative profit) and selectedMarketValue (their market value) to each point. Duplicate ids are ignored; an id the portfolio never held responds 422. Omitted or empty means unfiltered. */
+        SecuritiesFilter: string;
     };
     requestBodies: never;
     headers: never;
@@ -1399,8 +1491,8 @@ export interface operations {
                 from?: string;
                 /** @description ISO date (YYYY-MM-DD). Inclusive. */
                 to?: string;
-                /** @description Downsample target. `daily` (default) or `weekly`/`monthly` for coarser series. */
-                resolution?: "daily" | "weekly" | "monthly";
+                /** @description Comma-separated security ids (composite FIGI, or "$CASH") from `/portfolios/{slug}/securities`. On `/performance`, adds selectedValue (starting value plus the selected securities' cumulative profit) and selectedMarketValue (their market value) to each point. Duplicate ids are ignored; an id the portfolio never held responds 422. Omitted or empty means unfiltered. */
+                securities?: components["parameters"]["SecuritiesFilter"];
             };
             header?: never;
             path: {
@@ -1423,6 +1515,7 @@ export interface operations {
             202: components["responses"]["Recalculating"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["ServerError"];
         };
     };
@@ -1704,7 +1797,12 @@ export interface operations {
     };
     getPortfolioDrawdowns: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Comma-separated security ids (composite FIGI, or "$CASH") from `/portfolios/{slug}/securities`. On `/performance`, adds selectedValue (starting value plus the selected securities' cumulative profit) and selectedMarketValue (their market value) to each point. Duplicate ids are ignored; an id the portfolio never held responds 422. Omitted or empty means unfiltered. */
+                securities?: components["parameters"]["SecuritiesFilter"];
+                /** @description What to measure for the selected securities. `return` reports drawdowns of their own time-weighted return. `contribution` reports declines in their cumulative profit as a fraction of portfolio value at the peak. Ignored without `securities`; an unknown value responds 422. */
+                measure?: components["schemas"]["DrawdownMeasure"];
+            };
             header?: never;
             path: {
                 /** @description Portfolio slug, e.g. `adm-aggressive-gm59`. */
@@ -1726,6 +1824,7 @@ export interface operations {
             202: components["responses"]["Recalculating"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["ServerError"];
         };
     };
@@ -1905,8 +2004,8 @@ export interface operations {
     getPortfolioHoldingsImpact: {
         parameters: {
             query?: {
-                /** @description Maximum number of named holdings per period (remaining folded into `rest`). Values outside [1, 50] are clamped silently. */
-                top?: number;
+                /** @description Maximum number of named holdings per period (remaining folded into `rest`), or `all` to name every holding. Numbers outside [1, 50] are clamped silently. */
+                top?: number | "all";
             };
             header?: never;
             path: {
@@ -1924,6 +2023,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldingsImpactResponse"];
+                };
+            };
+            202: components["responses"]["Recalculating"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getPortfolioSecurities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Portfolio slug, e.g. `adm-aggressive-gm59`. */
+                slug: components["parameters"]["PortfolioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Securities held over the portfolio's history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioSecuritiesResponse"];
                 };
             };
             202: components["responses"]["Recalculating"];

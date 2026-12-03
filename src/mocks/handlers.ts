@@ -11,7 +11,7 @@ import {
   holdingsHistoryMap,
   predictionMap,
   transactionsMap,
-  holdingsImpactMap,
+  holdingsImpactSlugs,
   factorMap,
   summaryMap,
   drawdownsMap,
@@ -365,7 +365,7 @@ export const handlers = [
 
   http.get(`${base}/portfolios/:slug/holdings-impact`, ({ params, request }) => {
     const slug = typeof params.slug === 'string' ? params.slug : String(params.slug)
-    if (!holdingsImpactMap[slug]) {
+    if (!holdingsImpactSlugs.has(slug)) {
       return HttpResponse.json(
         { title: 'Not Found', status: 404 },
         { status: 404, headers: { 'content-type': 'application/problem+json' } }
@@ -513,7 +513,7 @@ export const handlers = [
 
   http.post(`${base}/portfolios/:slug/email-summary`, async ({ params, request }) => {
     const slug = typeof params.slug === 'string' ? params.slug : String(params.slug)
-    if (!holdingsImpactMap[slug]) {
+    if (!holdingsImpactSlugs.has(slug)) {
       return HttpResponse.json(
         { title: 'Not Found', status: 404 },
         { status: 404, headers: { 'content-type': 'application/problem+json' } }
