@@ -140,7 +140,10 @@ test.describe('Strategy parameters', () => {
       const realFetch = window.fetch
       window.fetch = (input, init) => {
         const url = input instanceof Request ? input.url : String(input)
-        if (url.includes('/security?') && new URL(url).searchParams.get('q') === 'V') {
+        if (
+          url.includes('/security?') &&
+          new URL(url, location.href).searchParams.get('q') === 'V'
+        ) {
           return new Promise((resolve) =>
             setTimeout(() => resolve(new Response('', { status: 404 })), 800)
           )
