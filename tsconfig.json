@@ -6,7 +6,6 @@
     "exactOptionalPropertyTypes": true,
     "isolatedModules": true,
     "moduleResolution": "bundler",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     },
