@@ -202,12 +202,7 @@ function fmtWeight(w: number): string {
           <li v-if="!visible.length" class="sf-empty">No tickers match “{{ search.trim() }}”.</li>
         </ul>
 
-        <button
-          v-if="hiddenCount > 0"
-          type="button"
-          class="sf-more"
-          @click="expanded = true"
-        >
+        <button v-if="hiddenCount > 0" type="button" class="sf-more" @click="expanded = true">
           Show {{ hiddenCount }} more
         </button>
 

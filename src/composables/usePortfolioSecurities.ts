@@ -1,4 +1,7 @@
-import { getPortfolioSecurities, type PortfolioSecuritiesResponse } from '@/api/endpoints/portfolios'
+import {
+  getPortfolioSecurities,
+  type PortfolioSecuritiesResponse
+} from '@/api/endpoints/portfolios'
 import { computed, type Ref } from 'vue'
 import { useRecalculatingQuery } from './useRecalculatingQuery'
 

@@ -8,15 +8,7 @@
 import type { StrategyParameter } from '@/api/endpoints/strategies'
 
 export type ParamKind =
-  | 'int'
-  | 'float'
-  | 'bool'
-  | 'asset'
-  | 'universe'
-  | 'weights'
-  | 'choice'
-  | 'multi'
-  | 'text'
+  'int' | 'float' | 'bool' | 'asset' | 'universe' | 'weights' | 'choice' | 'multi' | 'text'
 
 export function paramKind(p: StrategyParameter): ParamKind {
   if (p.choices?.length) {

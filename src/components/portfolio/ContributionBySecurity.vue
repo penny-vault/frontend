@@ -100,9 +100,7 @@ const visibleRows = computed(() => {
 
 const hiddenCount = computed(() => rows.value.length - visibleRows.value.length)
 
-const scale = computed(() =>
-  Math.max(1e-9, ...rows.value.map((r) => Math.abs(r.primary ?? 0)))
-)
+const scale = computed(() => Math.max(1e-9, ...rows.value.map((r) => Math.abs(r.primary ?? 0))))
 
 function barStyle(v: number | null) {
   if (v == null) return { width: '0' }
@@ -153,7 +151,9 @@ function tone(v: number | null): string {
           :class="{ on: selectedSet.has(r.id) }"
           :aria-pressed="selectedSet.has(r.id)"
           :title="
-            selectedSet.has(r.id) ? `Remove ${r.label} from the filter` : `Add ${r.label} to the filter`
+            selectedSet.has(r.id)
+              ? `Remove ${r.label} from the filter`
+              : `Add ${r.label} to the filter`
           "
           @click="emit('toggle', r.id)"
         >
@@ -172,7 +172,10 @@ function tone(v: number | null): string {
         <span class="cbs-ticker">{{ period.rest.count }} others</span>
         <span />
         <span v-if="isReturn" />
-        <span class="cbs-val num" :class="[tone(period.rest.contribution), { 'cbs-own': isReturn }]">
+        <span
+          class="cbs-val num"
+          :class="[tone(period.rest.contribution), { 'cbs-own': isReturn }]"
+        >
           {{ formatSignedPercent(period.rest.contribution) }}
         </span>
         <span v-if="!isReturn" />

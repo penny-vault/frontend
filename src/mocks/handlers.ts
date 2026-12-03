@@ -81,7 +81,11 @@ export const handlers = [
       !(typeof body.initialCash === 'number' && body.initialCash > 0)
     ) {
       return HttpResponse.json(
-        { title: 'Unprocessable Entity', status: 422, detail: 'initialCash must be greater than 0' },
+        {
+          title: 'Unprocessable Entity',
+          status: 422,
+          detail: 'initialCash must be greater than 0'
+        },
         { status: 422, headers: { 'content-type': 'application/problem+json' } }
       )
     }

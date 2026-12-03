@@ -1282,7 +1282,8 @@ export const strategyListFixture: Strategy[] = [
         {
           name: 'levered',
           type: 'universe.Universe',
-          description: 'Leveraged ETF held when every signal is bullish (blank uses the built-in TQQQ splice)'
+          description:
+            'Leveraged ETF held when every signal is bullish (blank uses the built-in TQQQ splice)'
         },
         {
           name: 'min-holdings',

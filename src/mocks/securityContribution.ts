@@ -224,9 +224,11 @@ export function filteredPerformance(
   const mv = selectedMarketValues(m, set)
   return {
     ...perf,
-    points: m.points.map(
-      (p, i): PerformancePoint => ({ ...p, selectedValue: sel[i]!, selectedMarketValue: mv[i]! })
-    )
+    points: m.points.map((p, i): PerformancePoint => ({
+      ...p,
+      selectedValue: sel[i]!,
+      selectedMarketValue: mv[i]!
+    }))
   }
 }
 

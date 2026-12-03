@@ -52,11 +52,13 @@ const data = computed(() => {
   const yearIdx = new Map<number, number>()
   years.value.forEach((y, i) => yearIdx.set(y, i))
   // Months in which the selected securities were not held stay empty.
-  return props.monthly.filter((m) => m.held !== false).map((m) => {
-    const display = props.logScale ? symlog(m.portfolio) : m.portfolio
-    // 4th slot stores the raw value so tooltips always show the real return.
-    return [yearIdx.get(m.year)!, m.month - 1, display, m.portfolio]
-  })
+  return props.monthly
+    .filter((m) => m.held !== false)
+    .map((m) => {
+      const display = props.logScale ? symlog(m.portfolio) : m.portfolio
+      // 4th slot stores the raw value so tooltips always show the real return.
+      return [yearIdx.get(m.year)!, m.month - 1, display, m.portfolio]
+    })
 })
 
 function parseColor(input: string): { r: number; g: number; b: number } {

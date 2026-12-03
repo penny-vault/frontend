@@ -352,16 +352,16 @@ function fmtMonthLabel(m: MonthlyReturn): string {
           Both lines start at 0% at the prior year's close, so the chart shows cumulative growth
           through the year.
           <template v-if="winnerLabel === 'portfolio'">
-            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} outperformed the {{ benchmarkLabel || 'benchmark' }} by
-            {{ (annual.delta * 100).toFixed(2) }} pp.
+            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} outperformed the
+            {{ benchmarkLabel || 'benchmark' }} by {{ (annual.delta * 100).toFixed(2) }} pp.
           </template>
           <template v-else-if="winnerLabel === 'benchmark'">
             The {{ benchmarkLabel || 'benchmark' }} outperformed {{ seriesNoun }} by
             {{ (Math.abs(annual.delta) * 100).toFixed(2) }} pp.
           </template>
           <template v-else-if="winnerLabel === 'tie'">
-            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} and the {{ benchmarkLabel || 'benchmark' }} returned roughly the same this
-            year.
+            {{ seriesNoun.charAt(0).toUpperCase() + seriesNoun.slice(1) }} and the
+            {{ benchmarkLabel || 'benchmark' }} returned roughly the same this year.
           </template>
         </p>
       </div>

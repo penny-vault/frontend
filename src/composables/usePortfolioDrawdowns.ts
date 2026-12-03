@@ -9,7 +9,13 @@ export function usePortfolioDrawdowns(
   measure: Ref<SelectionMeasure> = ref('return')
 ) {
   return useRecalculatingQuery<Drawdown[]>({
-    queryKey: computed(() => ['portfolio', portfolioId.value, 'drawdowns', securities.value, measure.value]),
+    queryKey: computed(() => [
+      'portfolio',
+      portfolioId.value,
+      'drawdowns',
+      securities.value,
+      measure.value
+    ]),
     queryFn: () => {
       if (!portfolioId.value) throw new Error('portfolioId is required')
       return getPortfolioDrawdowns(portfolioId.value, {

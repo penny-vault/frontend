@@ -28,8 +28,7 @@ export type MetricGroup = components['schemas']['MetricGroup']
 export type RecalculatingResponse = components['schemas']['RecalculatingResponse']
 
 export type MaybeRecalculating<T> =
-  | { recalculating: false; data: T }
-  | { recalculating: true; info: RecalculatingResponse }
+  { recalculating: false; data: T } | { recalculating: true; info: RecalculatingResponse }
 
 async function getOrRecalculating<T>(
   url: string,

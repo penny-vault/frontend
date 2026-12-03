@@ -168,8 +168,7 @@ const chartOption = computed<EChartsOption>(() => {
     if (bPct !== null) benchmarkSeries.push([pt.date, bPct, pt.benchmarkValue])
   }
 
-  const troughPct =
-    peak && troughPoint.value ? periodReturn(peak, troughPoint.value) * 100 : null
+  const troughPct = peak && troughPoint.value ? periodReturn(peak, troughPoint.value) * 100 : null
 
   const series: NonNullable<EChartsOption['series']> = [
     {
@@ -381,14 +380,14 @@ const benchmarkComparison = computed<'worse' | 'better' | 'similar' | null>(() =
             <dd class="num down">{{ formatCurrency(selectedLoss) }}</dd>
           </div>
           <template v-if="!filtered">
-          <div v-if="troughValues" class="m-row">
-            <dt>At trough</dt>
-            <dd class="num">{{ formatCurrency(troughValues.portfolio) }}</dd>
-          </div>
-          <div v-if="recoveryValues" class="m-row">
-            <dt>At recovery</dt>
-            <dd class="num">{{ formatCurrency(recoveryValues.portfolio) }}</dd>
-          </div>
+            <div v-if="troughValues" class="m-row">
+              <dt>At trough</dt>
+              <dd class="num">{{ formatCurrency(troughValues.portfolio) }}</dd>
+            </div>
+            <div v-if="recoveryValues" class="m-row">
+              <dt>At recovery</dt>
+              <dd class="num">{{ formatCurrency(recoveryValues.portfolio) }}</dd>
+            </div>
           </template>
         </dl>
 
@@ -408,8 +407,8 @@ const benchmarkComparison = computed<'worse' | 'better' | 'similar' | null>(() =
       <div class="ddd-chart-wrap">
         <VChart v-if="visible" class="ddd-chart" :option="chartOption" autoresize />
         <p class="ddd-blurb">
-          A drawdown is the peak-to-trough decline in value, measured against the highest
-          value reached so far.
+          A drawdown is the peak-to-trough decline in value, measured against the highest value
+          reached so far.
           <template v-if="benchmarkComparison === 'worse'">
             Over this window the {{ benchmarkLabel || 'benchmark' }} fell harder ({{
               formatPercent(benchmarkDrawdown!)

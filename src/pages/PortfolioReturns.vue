@@ -118,7 +118,9 @@ const filterNote = computed(() => {
   if (measure.value === 'contribution') {
     return `Showing how much ${list} contributed to the portfolio's return.`
   }
-  return labels.length > 1 ? `Showing the combined return of ${list}.` : `Showing the return of ${list}.`
+  return labels.length > 1
+    ? `Showing the combined return of ${list}.`
+    : `Showing the return of ${list}.`
 })
 
 const measurementsParams = computed<GetPerformanceParams>(() =>
@@ -344,8 +346,8 @@ function fmtMonth(year: number, month: number): string {
               <div>
                 <h2>Drawdown comparison</h2>
                 <p class="panel-sub">
-                  {{ seriesLabel }} drawdown minus {{ portfolio?.benchmark ?? 'benchmark' }} drawdown ·
-                  above zero = held up better
+                  {{ seriesLabel }} drawdown minus
+                  {{ portfolio?.benchmark ?? 'benchmark' }} drawdown · above zero = held up better
                 </p>
               </div>
               <button
