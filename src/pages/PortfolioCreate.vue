@@ -112,7 +112,16 @@ watch(parameters, initParamValues)
 const name = ref('')
 const inceptionDate = ref('2010-01-01')
 const benchmark = ref<SecurityResult | null>({ ticker: 'SPY', name: 'SPDR S&P 500 ETF Trust' })
-const initialValue = ref<number | null>(null)
+// v-model.number leaves an empty input as '' rather than null.
+const initialValue = ref<number | '' | null>(null)
+const initialValueSet = computed(() => initialValue.value !== null && initialValue.value !== '')
+const initialValueError = computed<string | null>(() => {
+  if (!initialValueSet.value) return null
+  const v = initialValue.value
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+    ? null
+    : 'Initial value must be more than $0. Leave it empty to use the default.'
+})
 
 const alertsEnabled = ref(true)
 const alertFrequency = ref('monthly')
@@ -126,7 +135,10 @@ const alertFrequencyOptions = [
 
 const isValid = computed(
   () =>
-    strategyShortCode.value.trim() !== '' && name.value.trim() !== '' && inceptionDate.value !== ''
+    strategyShortCode.value.trim() !== '' &&
+    name.value.trim() !== '' &&
+    inceptionDate.value !== '' &&
+    initialValueError.value === null
 )
 
 const submitting = ref(false)
@@ -176,7 +188,11 @@ async function onSubmit() {
       parameters: coercedParams(),
       benchmark: benchmark.value?.ticker ?? 'SPY',
       runRetention: 2,
-      ...(inceptionDate.value ? { startDate: inceptionDate.value } : {})
+      ...(inceptionDate.value ? { startDate: inceptionDate.value } : {}),
+      // Empty means the server default.
+      ...(typeof initialValue.value === 'number' && initialValue.value > 0
+        ? { initialCash: initialValue.value }
+        : {})
     })
     waitingPortfolioName.value = created.name
     if (!created.runId) throw new Error('Server did not return a runId')
@@ -298,12 +314,18 @@ function inputStep(p: StrategyParameter): string {
                     id="pc-value"
                     v-model.number="initialValue"
                     class="pc-input pc-input--prefix"
+                    :class="{ 'pc-input--invalid': initialValueError }"
                     type="number"
-                    min="0"
+                    min="1"
                     step="1"
                     placeholder="100,000"
+                    :aria-invalid="initialValueError ? 'true' : undefined"
+                    :aria-describedby="initialValueError ? 'pc-value-error' : undefined"
                   />
                 </div>
+                <p v-if="initialValueError" id="pc-value-error" class="pc-field-error">
+                  {{ initialValueError }}
+                </p>
               </div>
             </div>
           </div>
@@ -690,6 +712,19 @@ h1 {
 }
 .pc-input--prefix {
   padding-left: 20px;
+}
+
+.pc-input--invalid,
+.pc-input--invalid:focus {
+  border-color: var(--loss);
+}
+.pc-input--invalid:focus {
+  box-shadow: 0 0 0 1px var(--loss);
+}
+.pc-field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--loss);
 }
 
 .pc-error {

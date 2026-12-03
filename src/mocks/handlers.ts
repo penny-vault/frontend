@@ -76,6 +76,15 @@ export const handlers = [
 
   http.post(`${base}/portfolios`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
+    if (
+      body.initialCash !== undefined &&
+      !(typeof body.initialCash === 'number' && body.initialCash > 0)
+    ) {
+      return HttpResponse.json(
+        { title: 'Unprocessable Entity', status: 422, detail: 'initialCash must be greater than 0' },
+        { status: 422, headers: { 'content-type': 'application/problem+json' } }
+      )
+    }
     const created: PortfolioCreated = {
       slug: `new-portfolio-${Date.now()}`,
       name: String(body.name ?? 'New Portfolio'),
@@ -87,6 +96,7 @@ export const handlers = [
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       runRetention: 2,
+      initialCash: typeof body.initialCash === 'number' ? body.initialCash : null,
       runId: crypto.randomUUID()
     }
     return HttpResponse.json(created, { status: 201 })

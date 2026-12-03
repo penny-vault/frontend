@@ -108,7 +108,8 @@ export const portfolioFixture: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2015-01-02',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: 100_000
 }
 
 export const portfolioFixture2: Portfolio = {
@@ -123,7 +124,8 @@ export const portfolioFixture2: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2019-06-15',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: null
 }
 
 export const portfolioFixture3: Portfolio = {
@@ -138,7 +140,8 @@ export const portfolioFixture3: Portfolio = {
   updatedAt: '2026-04-14T21:00:00Z',
   lastRunAt: '2026-04-14T21:00:00Z',
   startDate: '2021-01-04',
-  runRetention: 2
+  runRetention: 2,
+  initialCash: null
 }
 
 export const summaryFixture1: PortfolioSummary = {
