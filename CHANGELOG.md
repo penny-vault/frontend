@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-03
+
+### Fixed
+
+- **Ticker search errors:** when ticker search fails, the ticker box now says so instead of showing nothing.
+- **Ticker search order:** results always match what you last typed. A slower search for earlier text no longer replaces them.
+
 ## [3.1.0] - 2026-12-03
 
 ### Added
@@ -44,5 +51,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **ECharts:** upgraded to 6.1 to fix a cross-site scripting advisory.
 
-[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/penny-vault/frontend/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/penny-vault/frontend/releases/tag/v3.1.0
