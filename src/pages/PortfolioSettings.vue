@@ -478,7 +478,7 @@ async function onSendEmail() {
       </div>
     </section>
 
-    <!-- Q3: Actions panel — constructive rows + restricted compartment -->
+    <!-- Q3: Actions panel — constructive rows + danger zone -->
     <section class="ps-card ps-q3 act">
       <header class="act-head">
         <span class="act-head-label">Actions</span>
@@ -600,13 +600,13 @@ async function onSendEmail() {
         </article>
       </div>
 
-      <!-- Restricted compartment: visually quarantined destructive action -->
-      <div class="act-restrict">
-        <div class="act-restrict-tape" aria-hidden="true" />
-        <div class="act-restrict-banner">
-          <span class="act-restrict-glyph" aria-hidden="true">▲</span>
-          <span class="act-restrict-text">Restricted · irreversible</span>
-          <span class="act-restrict-glyph" aria-hidden="true">▲</span>
+      <!-- Danger zone: visually set-apart destructive action -->
+      <div class="act-danger">
+        <div class="act-danger-tape" aria-hidden="true" />
+        <div class="act-danger-banner">
+          <span class="act-danger-glyph" aria-hidden="true">▲</span>
+          <span class="act-danger-text">Danger zone</span>
+          <span class="act-danger-glyph" aria-hidden="true">▲</span>
         </div>
 
         <template v-if="deleteState === 'idle'">
@@ -1244,8 +1244,8 @@ async function onSendEmail() {
 
 /* ── Actions panel (Q3) ─────────────────────────────
    Operations-console aesthetic. Constructive rows on top,
-   destructive action quarantined inside a restricted
-   compartment with hazard-tape edge. */
+   destructive action set apart inside a danger zone
+   with hazard-tape edge. */
 .act {
   padding: 0;
   overflow: hidden;
@@ -1490,17 +1490,17 @@ async function onSendEmail() {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--loss) 50%, transparent);
 }
 
-/* ── Restricted compartment ──────────────────────────
+/* ── Danger zone ──────────────────────────────────
    Visually quarantined zone. Hazard-tape top edge,
    recessed surface tinted with --loss-soft-15. */
-.act-restrict {
+.act-danger {
   margin-top: auto;
   position: relative;
   background: color-mix(in srgb, var(--loss) 5%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--loss) 25%, var(--border));
   padding-top: 8px;
 }
-.act-restrict-tape {
+.act-danger-tape {
   position: absolute;
   top: 0;
   left: 0;
@@ -1517,7 +1517,7 @@ async function onSendEmail() {
   opacity: 0.85;
 }
 
-.act-restrict-banner {
+.act-danger-banner {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1530,13 +1530,13 @@ async function onSendEmail() {
   text-transform: uppercase;
   color: var(--loss);
 }
-.act-restrict-glyph {
+.act-danger-glyph {
   font-size: 8px;
   letter-spacing: 0.15em;
   opacity: 0.7;
   transform: translateY(-1px);
 }
-.act-restrict-text {
+.act-danger-text {
   white-space: nowrap;
 }
 
@@ -1553,7 +1553,7 @@ async function onSendEmail() {
   font-size: 11px;
 }
 
-/* Confirm flow within the restricted compartment */
+/* Confirm flow within the danger zone */
 .act-confirm {
   padding: 8px 22px 18px;
   display: flex;
