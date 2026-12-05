@@ -13,8 +13,11 @@ export const PREDICTION_BATCH_ID = -1
 /**
  * Adapts a trade prediction to the holdings-history entry shape so the grid
  * and detail panel can show it alongside real snapshots. Market values are
- * estimated at the last available close and exclude cash; avgCost is unknown
- * for predicted positions.
+ * estimated at the last available close; avgCost is unknown for predicted
+ * positions. Like real snapshots, the entry carries a $CASH item and the
+ * whole portfolio's value, so weights are shares of the portfolio and a
+ * short does not inflate the longs. Backends that predate portfolioValue
+ * fall back to the summed position values, without cash.
  */
 export function predictionToEntry(p: PredictionResponse): HoldingsHistoryEntry {
   // The API returns prediction annotations as an ordered key/value list;
@@ -27,14 +30,19 @@ export function predictionToEntry(p: PredictionResponse): HoldingsHistoryEntry {
     // Noon UTC so the America/New_York date labels show the calendar date the
     // API meant.
     timestamp: `${p.date}T12:00:00Z`,
-    items: p.holdings.map((h) => ({
-      ticker: h.ticker,
-      figi: h.figi ?? null,
-      quantity: h.quantity,
-      avgCost: 0,
-      lastTradeValue: h.marketValue
-    })),
-    portfolioValue: p.totalMarketValue,
+    items: [
+      ...p.holdings.map((h) => ({
+        ticker: h.ticker,
+        figi: h.figi ?? null,
+        quantity: h.quantity,
+        avgCost: 0,
+        lastTradeValue: h.marketValue
+      })),
+      ...(p.cash != null
+        ? [{ ticker: CASH_TICKER, figi: null, quantity: p.cash, avgCost: 0, lastTradeValue: p.cash }]
+        : [])
+    ],
+    portfolioValue: p.portfolioValue ?? p.totalMarketValue,
     ...(pairs.length ? { annotations } : {})
   }
 }

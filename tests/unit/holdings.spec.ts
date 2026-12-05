@@ -220,6 +220,40 @@ describe('predictionToEntry', () => {
     expect(computeEntryValue(predictionToEntry(prediction))).toBe(219664)
   })
 
+  it('values the entry at the whole portfolio and lists cash when the API provides it', () => {
+    // A 30,000 short next to 219,664 of longs: the positions sum to 189,664,
+    // but the portfolio is worth 250,000 with 60,336 in cash. Using the
+    // summed positions would put VTI at 89% instead of 68%.
+    const withShort = {
+      ...prediction,
+      holdings: [
+        ...prediction.holdings,
+        { ticker: 'XYZ', figi: null, quantity: -100, marketValue: -30000, weight: -0.12 }
+      ],
+      totalMarketValue: 189664,
+      portfolioValue: 250000,
+      cash: 60336
+    }
+    const e = predictionToEntry(withShort)
+    expect(e.portfolioValue).toBe(250000)
+    expect(computeEntryValue(e)).toBe(250000)
+    expect(e.items).toContainEqual({
+      ticker: '$CASH',
+      figi: null,
+      quantity: 60336,
+      avgCost: 0,
+      lastTradeValue: 60336
+    })
+    const vti = e.items.find((i) => i.ticker === 'VTI')!
+    expect(vti.lastTradeValue / computeEntryValue(e)).toBeCloseTo(0.677, 3)
+  })
+
+  it('falls back to the summed positions, without a cash item, for older backends', () => {
+    const e = predictionToEntry(prediction)
+    expect(e.portfolioValue).toBe(219664)
+    expect(e.items.map((i) => i.ticker)).toEqual(['VTI', 'BND'])
+  })
+
   it('converts annotation pairs to the map form the grid consumes', () => {
     const withScores = {
       ...prediction,
