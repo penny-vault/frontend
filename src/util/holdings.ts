@@ -39,7 +39,15 @@ export function predictionToEntry(p: PredictionResponse): HoldingsHistoryEntry {
         lastTradeValue: h.marketValue
       })),
       ...(p.cash != null
-        ? [{ ticker: CASH_TICKER, figi: null, quantity: p.cash, avgCost: 0, lastTradeValue: p.cash }]
+        ? [
+            {
+              ticker: CASH_TICKER,
+              figi: null,
+              quantity: p.cash,
+              avgCost: 0,
+              lastTradeValue: p.cash
+            }
+          ]
         : [])
     ],
     portfolioValue: p.portfolioValue ?? p.totalMarketValue,
