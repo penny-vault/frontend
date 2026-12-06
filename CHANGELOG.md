@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-06
+
 ### Added
 
 - **Blog link:** a book icon in the top bar opens the Penny Vault Blog at blog.pennyvault.com in a new tab.
@@ -63,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **ECharts:** upgraded to 6.1 to fix a cross-site scripting advisory.
 
-[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/penny-vault/frontend/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/penny-vault/frontend/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/penny-vault/frontend/releases/tag/v3.1.0
