@@ -502,6 +502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search securities by ticker or name
+         * @description Returns up to 10 actively listed securities. Exact ticker matches come first, then tickers starting with `q`, then names containing `q`. Matching ignores case. The `Range` header is ignored.
+         */
+        get: operations["searchSecurities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -889,7 +909,11 @@ export interface components {
             marketValue: number;
             /**
              * Format: double
-             * @description marketValue / totalMarketValue, ignoring cash. 0 when totalMarketValue is 0.
+             * @description marketValue / portfolioValue: the position's share of the whole
+             *     portfolio, cash included, so short positions are negative and
+             *     longs are not inflated by them. Falls back to marketValue /
+             *     totalMarketValue when the snapshot has no portfolio value. 0 when
+             *     the divisor is 0.
              */
             weight: number;
         };
@@ -907,15 +931,29 @@ export interface components {
             transactions: components["schemas"]["PredictedTransaction"][];
             /**
              * @description Positions the portfolio would hold after the predicted trades
-             *     execute, sorted by ticker then FIGI. Cash is not listed; it is
-             *     the remainder.
+             *     execute, sorted by ticker then FIGI. Cash is not listed here; see
+             *     `cash`.
              */
             holdings: components["schemas"]["PredictedHolding"][];
             /**
              * Format: double
-             * @description Sum of the predicted holdings' market values (cash excluded).
+             * @description Sum of the predicted holdings' market values (cash excluded; shorts count as negative).
              */
             totalMarketValue: number;
+            /**
+             * Format: double
+             * @description Total portfolio value, cash included, at the end of the backtest.
+             *     The predicted trades execute at the same closing prices, which
+             *     only exchanges cash for positions, so this is also the value after
+             *     them. Null when the snapshot has no portfolio value.
+             */
+            portfolioValue?: number | null;
+            /**
+             * Format: double
+             * @description Cash after the predicted trades: portfolioValue minus
+             *     totalMarketValue. Null when portfolioValue is null.
+             */
+            cash?: number | null;
             /**
              * @description Key/value labels the strategy recorded during the prediction
              *     run, in recording order. Empty when the strategy recorded none.
@@ -1251,6 +1289,17 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             };
+        };
+        Security: {
+            /** @example SPY */
+            ticker: string;
+            /**
+             * @description Empty when the security has no recorded name.
+             * @example SPDR S&P 500 ETF Trust
+             */
+            name: string;
+            /** @example BBG000BDTBL9 */
+            compositeFigi: string;
         };
         /**
          * @description How often the alert fires. `scheduled_run` fires on every completed backtest run; the others fire on calendar cadence.
@@ -2322,6 +2371,31 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    searchSecurities: {
+        parameters: {
+            query?: {
+                /** @description Text to search for. Omitted or empty returns an empty array. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching securities, best match first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Security"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             500: components["responses"]["ServerError"];
         };
     };

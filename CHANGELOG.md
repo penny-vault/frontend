@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Delete portfolio:** the section holding the delete button is labeled "Danger zone" instead of "Restricted · irreversible".
 
+### Fixed
+
+- **Predicted holdings weights:** the predicted holdings show weights as a share of the whole portfolio and list cash, like past snapshots. A short position no longer pushes the other weights past 100%. Needs pv-api with the prediction `portfolioValue` field; older servers show weights as before.
+
 ## [3.1.1] - 2026-12-03
 
 ### Fixed
