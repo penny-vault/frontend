@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Blog link:** a book icon in the top bar opens the Penny Vault Blog at blog.pennyvault.com in a new tab.
+
 ### Changed
 
 - **Delete portfolio:** the section holding the delete button is labeled "Danger zone" instead of "Restricted · irreversible".

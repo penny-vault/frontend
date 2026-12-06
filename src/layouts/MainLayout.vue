@@ -200,6 +200,16 @@ function handleLogout() {
         </div>
 
         <div class="d-top-r">
+          <a
+            class="icon-btn"
+            href="https://blog.pennyvault.com"
+            target="_blank"
+            rel="noopener"
+            title="Penny Vault Blog"
+            aria-label="Open the Penny Vault Blog in a new tab"
+          >
+            <i class="pi pi-book" />
+          </a>
           <button
             class="icon-btn"
             :title="isLight ? 'Switch to dark mode' : 'Switch to light mode'"
@@ -555,6 +565,7 @@ html:not(.pv-dark) {
   color: var(--text-3);
   cursor: pointer;
   position: relative;
+  text-decoration: none;
   transition:
     color 180ms ease,
     background 180ms ease,
