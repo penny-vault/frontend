@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Delete portfolio:** the section holding the delete button is labeled "Danger zone" instead of "Restricted · irreversible".
+
 ## [3.1.1] - 2026-12-03
 
 ### Fixed
