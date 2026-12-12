@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Search palette:** press Cmd+K (Ctrl+K on Windows and Linux) or `/`, or click the search box in the top bar, to find portfolios, portfolio views, strategies and common actions. Typing a portfolio and a view together, such as "growth risk", goes straight to that view.
+- **Keyboard shortcuts:** `1` to `7` switch views in a portfolio, `[` and `]` step to the previous or next portfolio on the same view, `g p`, `g s` and `g h` go to Portfolios, Strategies and Help, and `n` starts a new portfolio. Press `?` for the full list.
+
+### Fixed
+
+- **Help:** the portfolio views section gives the correct number of views.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added
