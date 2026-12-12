@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-12
+
 ### Added
 
 - **Search palette:** press Cmd+K (Ctrl+K on Windows and Linux) or `/`, or click the search box in the top bar, to find portfolios, portfolio views, strategies and common actions. Typing a portfolio and a view together, such as "growth risk", goes straight to that view.
@@ -74,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **ECharts:** upgraded to 6.1 to fix a cross-site scripting advisory.
 
-[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/penny-vault/frontend/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/penny-vault/frontend/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/penny-vault/frontend/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/penny-vault/frontend/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/penny-vault/frontend/releases/tag/v3.1.0
