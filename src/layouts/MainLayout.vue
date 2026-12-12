@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth0 } from '@auth0/auth0-vue'
 import { useScrolled, useMounted } from '@/util/motion'
 import { useUiStore } from '@/stores/ui'
@@ -9,7 +9,16 @@ import Drawer from 'primevue/drawer'
 import Dialog from 'primevue/dialog'
 import Menu from 'primevue/menu'
 import SiteFooter from '@/components/layout/SiteFooter.vue'
-import type { PortfolioListItem } from '@/api/endpoints/portfolios'
+import KeyCaps from '@/components/ui/KeyCaps.vue'
+import CommandPalette from '@/components/command/CommandPalette.vue'
+import ShortcutList from '@/components/command/ShortcutList.vue'
+import type { Command } from '@/components/command/types'
+import { useHotkeys } from '@/composables/useHotkeys'
+import { usePortfolioList } from '@/composables/usePortfolioList'
+import { PORTFOLIO_VIEWS } from '@/util/portfolioViews'
+import { KEYS } from '@/util/shortcuts'
+
+const BLOG_URL = 'https://blog.pennyvault.com'
 
 // Theme — from Pinia UI store, toggleable via top-bar button
 const ui = useUiStore()
@@ -33,6 +42,7 @@ watch(isLight, (v) => syncHtmlDarkClass(v))
 const scrolled = useScrolled(6)
 const mounted = useMounted(60)
 
+const route = useRoute()
 const router = useRouter()
 const isMockMode = import.meta.env.VITE_USE_MOCKS === '1'
 const auth = isMockMode ? null : useAuth0()
@@ -49,30 +59,118 @@ function sidebarNav(path: string) {
   router.push(path)
 }
 
-// Search
-import { usePortfolioList } from '@/composables/usePortfolioList'
+// Search palette and keyboard shortcuts
 const { data: allPortfolios } = usePortfolioList()
-const searchQuery = ref('')
-const searchFocused = ref(false)
-const searchResults = computed<PortfolioListItem[]>(() => {
-  const q = searchQuery.value.toLowerCase().trim()
-  if (!q || !allPortfolios.value) return []
-  return allPortfolios.value.filter(
-    (p) => p.name.toLowerCase().includes(q) || (p.benchmark ?? '').toLowerCase().includes(q)
-  )
+const paletteOpen = ref(false)
+const shortcutsOpen = ref(false)
+
+function newPortfolio() {
+  // Already there: going again would clear a half-filled form.
+  if (route.name === 'portfolio-create') return
+  router.push({
+    name: 'portfolio-create',
+    query: route.name === 'strategy-list' ? {} : { from: 'portfolios' }
+  })
+}
+
+/** Moves through portfolios in list order, staying on the current view. */
+function stepPortfolio(step: number) {
+  const list = allPortfolios.value ?? []
+  const at = list.findIndex((p) => p.slug === route.params.id)
+  if (at < 0 || list.length < 2 || !route.name) return
+  const next = list[(at + step + list.length) % list.length]!
+  router.push({ name: route.name, params: { id: next.slug } })
+}
+
+useHotkeys(() => {
+  const bindings: Record<string, () => void> = {
+    [KEYS.search]: () => (paletteOpen.value = true),
+    [KEYS.searchAlt]: () => (paletteOpen.value = true),
+    [KEYS.shortcuts]: () => (shortcutsOpen.value = true),
+    [KEYS.portfolios]: () => router.push({ name: 'portfolio-list' }),
+    [KEYS.strategies]: () => router.push({ name: 'strategy-list' }),
+    [KEYS.help]: () => router.push({ name: 'help' }),
+    [KEYS.newPortfolio]: newPortfolio
+  }
+  const id = route.params.id
+  if (typeof id === 'string') {
+    PORTFOLIO_VIEWS.forEach((v, i) => {
+      bindings[String(i + 1)] = () => router.push({ name: v.name, params: { id } })
+    })
+    bindings[KEYS.previousPortfolio] = () => stepPortfolio(-1)
+    bindings[KEYS.nextPortfolio] = () => stepPortfolio(1)
+  }
+  return bindings
 })
 
-function selectSearchResult(id: string) {
-  searchQuery.value = ''
-  searchFocused.value = false
-  router.push(`/portfolios/${id}`)
-}
-
-function onSearchBlur() {
-  setTimeout(() => {
-    searchFocused.value = false
-  }, 150)
-}
+const paletteActions = computed<Command[]>(() => [
+  {
+    id: 'go:portfolios',
+    group: 'Go to',
+    label: 'Portfolios',
+    keys: KEYS.portfolios,
+    run: () => router.push({ name: 'portfolio-list' })
+  },
+  {
+    id: 'go:strategies',
+    group: 'Go to',
+    label: 'Strategies',
+    keys: KEYS.strategies,
+    run: () => router.push({ name: 'strategy-list' })
+  },
+  {
+    id: 'go:help',
+    group: 'Go to',
+    label: 'Help',
+    keys: KEYS.help,
+    run: () => router.push({ name: 'help' })
+  },
+  {
+    id: 'go:blog',
+    group: 'Go to',
+    label: 'Penny Vault Blog',
+    run: () => window.open(BLOG_URL, '_blank', 'noopener')
+  },
+  {
+    id: 'do:new-portfolio',
+    group: 'Actions',
+    label: 'New portfolio',
+    keywords: 'create add',
+    keys: KEYS.newPortfolio,
+    run: newPortfolio
+  },
+  {
+    id: 'do:theme',
+    group: 'Actions',
+    label: isLight.value ? 'Switch to dark mode' : 'Switch to light mode',
+    keywords: 'theme',
+    run: toggleTheme
+  },
+  {
+    id: 'do:shortcuts',
+    group: 'Actions',
+    label: 'Keyboard shortcuts',
+    keywords: 'keys hotkeys',
+    keys: KEYS.shortcuts,
+    opensDialog: true,
+    run: () => (shortcutsOpen.value = true)
+  },
+  {
+    id: 'do:account',
+    group: 'Actions',
+    label: 'Account details',
+    keywords: 'profile email',
+    opensDialog: true,
+    run: openAccountDialog
+  },
+  {
+    id: 'do:sign-out',
+    group: 'Actions',
+    label: 'Sign out',
+    keywords: 'logout',
+    run: handleLogout
+  }
+])
 
 // User info — from Auth0 in prod, mock data in dev
 const userName = computed(() =>
@@ -113,6 +211,11 @@ const userMenuItems = ref([
     label: 'Help',
     icon: 'pi pi-question-circle',
     command: () => router.push('/help')
+  },
+  {
+    label: 'Keyboard shortcuts',
+    icon: 'pi pi-hashtag',
+    command: () => (shortcutsOpen.value = true)
   },
   { separator: true },
   {
@@ -164,9 +267,14 @@ function handleLogout() {
           </router-link>
         </div>
 
-        <div class="d-top-search">
+        <button
+          type="button"
+          class="d-top-search"
+          aria-haspopup="dialog"
+          aria-label="Search"
+          @click="paletteOpen = true"
+        >
           <svg
-            class="search-icon"
             width="14"
             height="14"
             viewBox="0 0 24 24"
@@ -177,32 +285,14 @@ function handleLogout() {
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-4.35-4.35" />
           </svg>
-          <input
-            v-model="searchQuery"
-            class="search-input"
-            type="text"
-            placeholder="Search portfolios..."
-            @focus="searchFocused = true"
-            @blur="onSearchBlur"
-          />
-          <div v-if="searchFocused && searchQuery.trim()" class="search-dropdown">
-            <div
-              v-for="r in searchResults"
-              :key="r.slug"
-              class="search-result"
-              @mousedown.prevent="selectSearchResult(r.slug)"
-            >
-              <div class="search-result-name">{{ r.name }}</div>
-              <div class="search-result-meta">{{ r.benchmark }}</div>
-            </div>
-            <div v-if="!searchResults.length" class="search-empty">No results</div>
-          </div>
-        </div>
+          <span class="d-top-search-text">Search</span>
+          <KeyCaps :keys="KEYS.search" class="d-top-search-keys" />
+        </button>
 
         <div class="d-top-r">
           <a
             class="icon-btn"
-            href="https://blog.pennyvault.com"
+            :href="BLOG_URL"
             target="_blank"
             rel="noopener"
             title="Penny Vault Blog"
@@ -335,8 +425,24 @@ function handleLogout() {
       </div>
     </Dialog>
 
+    <CommandPalette v-model:visible="paletteOpen" :actions="paletteActions" />
+
+    <Dialog
+      v-model:visible="shortcutsOpen"
+      header="Keyboard shortcuts"
+      modal
+      dismissable-mask
+      :style="{ width: 'min(640px, calc(100vw - 24px))' }"
+    >
+      <ShortcutList />
+    </Dialog>
+
     <div class="d-body">
-      <router-view />
+      <!-- The create page reads its strategy from the address once, so choosing
+           another strategy from search has to start the page over. -->
+      <router-view v-slot="{ Component, route: r }">
+        <component :is="Component" :key="r.name === 'portfolio-create' ? r.fullPath : undefined" />
+      </router-view>
     </div>
 
     <SiteFooter />
@@ -637,64 +743,33 @@ html:not(.pv-dark) {
 
 .d-top-search {
   flex: 1;
+  min-width: 0;
   max-width: 520px;
+  height: 32px;
   margin: 0 auto;
-  position: relative;
+  padding: 0 7px 0 12px;
   display: flex;
   align-items: center;
-}
-.search-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-3);
-  pointer-events: none;
-  z-index: 1;
-}
-.search-input {
-  width: 100%;
-  height: 32px;
-  padding: 0 12px 0 32px;
+  gap: 8px;
   background: var(--bg-alt);
   border: 1px solid var(--border);
   border-radius: 2px;
-  color: var(--text-1);
-  font: inherit;
+  color: var(--text-3);
   font-size: 13px;
-  outline: none;
-  transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+  text-align: left;
+  transition: border-color 180ms ease;
 }
-.search-input:focus {
+.d-top-search:hover {
+  border-color: var(--primary-border);
+}
+.d-top-search:focus-visible {
+  outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
 }
-.search-input::placeholder {
-  color: var(--text-5);
+.d-top-search-text {
+  flex: 1;
 }
-.search-dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.5);
-  z-index: 100;
-  max-height: 280px;
-  overflow-y: auto;
-  padding: 4px;
-}
-.search-empty {
-  padding: 16px 12px;
-  font-size: 13px;
-  color: var(--text-4);
-  text-align: center;
-}
-
 .d-top-r {
   display: inline-flex;
   align-items: center;
@@ -827,27 +902,6 @@ html:not(.pv-dark) {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-1);
-}
-
-/* Search results (used inside PrimeVue AutoComplete option slot) */
-.search-result {
-  padding: 10px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background 100ms ease;
-}
-.search-result:hover {
-  background: var(--hover-surface);
-}
-.search-result-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-1);
-  margin-bottom: 2px;
-}
-.search-result-meta {
-  font-size: 11px;
-  color: var(--text-3);
 }
 
 /* PrimeVue Menu — size down and match theme */
@@ -1013,8 +1067,26 @@ html:not(.pv-dark) {
 
 /* Responsive: top bar */
 @media (max-width: 720px) {
+  /* Icon only, beside the other top-bar buttons */
   .d-top-search {
+    flex: 0 0 40px;
+    height: 40px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    border-color: transparent;
+  }
+  .d-top-search svg {
+    width: 16px;
+    height: 16px;
+  }
+  .d-top-search .d-top-search-text,
+  .d-top-search .d-top-search-keys {
     display: none;
+  }
+  .d-top-search + .d-top-r {
+    margin-left: 0;
   }
 }
 @media (max-width: 420px) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
+import ShortcutList from '@/components/command/ShortcutList.vue'
 
 interface Section {
   id: string
@@ -11,6 +12,7 @@ const sections: Section[] = [
   { id: 'strategies', label: 'Strategies' },
   { id: 'portfolios', label: 'Portfolios' },
   { id: 'views', label: 'Portfolio views' },
+  { id: 'shortcuts', label: 'Search and shortcuts' },
   { id: 'metrics', label: 'Metrics glossary' },
   { id: 'account', label: 'Account' }
 ]
@@ -164,7 +166,7 @@ function jumpTo(id: string) {
 
         <section id="views">
           <h2>Portfolio views</h2>
-          <p>Inside a portfolio, the tab bar gives you eight views:</p>
+          <p>Inside a portfolio, the tab bar gives you seven views:</p>
           <dl>
             <dt>Overview</dt>
             <dd>
@@ -194,6 +196,20 @@ function jumpTo(id: string) {
               Rename the portfolio, change the date range, adjust run retention, or delete it.
             </dd>
           </dl>
+        </section>
+
+        <section id="shortcuts">
+          <h2>Search and shortcuts</h2>
+          <p>
+            Search finds portfolios, the views inside them, strategies, and common actions. Name a
+            portfolio and a view together to go straight there. Choosing a strategy starts a new
+            portfolio from it.
+          </p>
+          <p>
+            Press keys shown side by side one after the other, except the search combination, which
+            you press together.
+          </p>
+          <ShortcutList />
         </section>
 
         <section id="metrics">

@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import Skeleton from 'primevue/skeleton'
 import TabBar from '@/components/ui/TabBar.vue'
 import RecalculatingPanel from '@/components/portfolio/RecalculatingPanel.vue'
 import StrategyDescriptionDialog from '@/components/portfolio/StrategyDescriptionDialog.vue'
 import { formatDate } from '@/util/format'
+import { PORTFOLIO_VIEWS } from '@/util/portfolioViews'
 import { usePortfolio } from '@/composables/usePortfolio'
 import { usePortfolioSummary } from '@/composables/usePortfolioSummary'
 
 const strategyDialogOpen = ref(false)
 
 const route = useRoute()
+const router = useRouter()
 
 const portfolioId = computed(() => {
   const id = route.params.id
@@ -45,15 +47,10 @@ onUnmounted(() => {
 const tabs = computed(() => {
   const id = portfolioId.value
   if (!id) return []
-  return [
-    { label: 'Overview', to: `/portfolios/${id}` },
-    { label: 'Returns', to: `/portfolios/${id}/returns` },
-    { label: 'vs. Benchmark', to: `/portfolios/${id}/vs-benchmark` },
-    { label: 'Risk', to: `/portfolios/${id}/risk` },
-    { label: 'Holdings', to: `/portfolios/${id}/holdings` },
-    { label: 'Transactions', to: `/portfolios/${id}/transactions` },
-    { label: 'Settings', to: `/portfolios/${id}/settings` }
-  ]
+  return PORTFOLIO_VIEWS.map((v) => ({
+    label: v.label,
+    to: router.resolve({ name: v.name, params: { id } }).path
+  }))
 })
 </script>
 
